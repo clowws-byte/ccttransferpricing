@@ -35,11 +35,13 @@ Page: `tracker/index.html` (published at `/ccttransferpricing/tracker/`). Full-w
 documentation engagement line on the server, with filters (location, documentation type, status, final status,
 payment, search) and fillable columns kept in Supabase: Signed Report in Server (Yes/No), Final Status
 (Not Yet Started / WIP / Draft Sent / Final Sent), Initial and Final invoice number, amount (RM) and payment
-collected (Yes/No/Waived). The list downloads as CSV.
+collected (Yes/No/Waived). No and Client columns stay frozen while scrolling right. Edits are held until
+Save (per line, or Save all changes; Discard reverts). A Logbook tab lists every saved change (field, from, to,
+who, when) with filters and CSV download. The list downloads as CSV.
 
 - Same sign-in and access as the TNMM Calculator: CCTaxLab session, approved staff with TNMM access plus admins.
 - Edge Function `tp-tracker-api` (deployed with verify_jwt off; it checks the CCTaxLab token itself):
-  `me`, `list`, `update` (fillable columns only, validated), `history`.
+  `me`, `list`, `update` (fillable columns only, validated), `history`, `log` (logbook).
 - Tables `tp_engagements` and `tp_engagement_log` (every edit, who and when); schema in `tracker/setup.sql`.
   No client data is stored in this repository.
 - The page is a standalone file (not part of `build.py`).
