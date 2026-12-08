@@ -97,6 +97,13 @@ h1,h2{font-family:var(--font-display);letter-spacing:.01em}
 .status-msg{font-size:12.5px;margin:0 0 8px;min-height:1.2em}
 .status-msg.bad{color:var(--bad)}
 .status-msg.good{color:var(--good)}
+.topscroll{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.topscroll div{height:1px}
+.topscroll,.tablewrap{scrollbar-width:auto;scrollbar-color:var(--gold) var(--surface-2)}
+.topscroll::-webkit-scrollbar,.tablewrap::-webkit-scrollbar{height:12px;width:12px}
+.topscroll::-webkit-scrollbar-track,.tablewrap::-webkit-scrollbar-track{background:var(--surface-2)}
+.topscroll::-webkit-scrollbar-thumb,.tablewrap::-webkit-scrollbar-thumb{background:var(--gold);border-radius:6px;border:2px solid var(--surface-2)}
+.topscroll::-webkit-scrollbar-thumb:hover,.tablewrap::-webkit-scrollbar-thumb:hover{background:var(--gold-d)}
 .tablewrap{overflow:auto;max-height:calc(100vh - 290px);min-height:360px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
 th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
@@ -146,7 +153,7 @@ td.act .btn{padding:4px 12px;font-size:12px}
 details.notes summary{cursor:pointer;color:var(--muted);font-size:12.5px}
 details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
 .skel{color:transparent;background:linear-gradient(90deg,var(--line-2),var(--surface-2),var(--line-2));border-radius:6px}
-@media print{.filters,.top .btn,.hint,.savebar,.tabs,td.act,th.c-act{display:none}.tablewrap{max-height:none;overflow:visible}}
+@media print{.filters,.top .btn,.hint,.savebar,.tabs,td.act,th.c-act,.topscroll{display:none}.tablewrap{max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -212,6 +219,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       <button class="btn sm" id="discard" type="button" disabled>Discard changes</button>
     </div>
     <p class="status-msg" id="savemsg" role="status" aria-live="polite"></p>
+    <div class="topscroll" aria-hidden="true"><div></div></div>
     <div class="tablewrap">
       <table>
         <thead><tr>
@@ -236,7 +244,8 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       </div>
       <p class="hint">Every saved change: what was changed, from and to, by whom and when. Newest first.</p>
       <p class="status-msg" id="logmsg" role="status" aria-live="polite"></p>
-      <div class="tablewrap">
+      <div class="topscroll" aria-hidden="true"><div></div></div>
+    <div class="tablewrap">
         <table class="loglist">
           <thead><tr><th>Date and time</th><th>Changed by</th><th>No</th><th>Client / entity</th><th>What changed</th></tr></thead>
           <tbody id="logrows"></tbody>
@@ -572,6 +581,22 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'TP_Server_CheckUp_' + d3.timeFormat('%Y%m%d')(new Date()) + '.csv';
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  /* ---------- second horizontal scrollbar above each table, kept in step with the one below ---------- */
+  document.querySelectorAll('.topscroll').forEach((top) => {
+    const wrap = top.nextElementSibling, inner = top.firstElementChild;
+    let lock = false;
+    const sync = (from, to) => { if (lock) return; lock = true; to.scrollLeft = from.scrollLeft; requestAnimationFrame(() => { lock = false; }); };
+    top.addEventListener('scroll', () => sync(top, wrap));
+    wrap.addEventListener('scroll', () => sync(wrap, top));
+    const size = () => {
+      inner.style.width = wrap.scrollWidth + 'px';
+      top.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;
+    };
+    new ResizeObserver(size).observe(wrap);
+    new MutationObserver(() => requestAnimationFrame(size)).observe(wrap, { childList: true, subtree: true });
+    window.addEventListener('resize', size);
   });
 
   start();
