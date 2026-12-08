@@ -28,3 +28,19 @@ to a formula-driven Excel workbook (two tabs: Calculation, Summary of Interquart
   median (YA 2023+) or 25th-75th (before YA 2023). For YA 2023+, a tested party below the range gets the
   adjustment to the median for each PLI (never adjusted downwards). The Excel export mirrors the skill's
   `build_benchmark.py` layout.
+
+# TP Engagement Tracker
+
+Page: `tracker/index.html` (published at `/ccttransferpricing/tracker/`). Status dashboard for every TP
+documentation engagement line (master check-up as at 5 Dec 2026): status tiles, charts by location, year and
+documentation type, and an engagement list with fillable columns kept in Supabase: Signed Report in Server
+(Yes/No), Final Status (Not Yet Started / WIP / Draft Sent / Final Sent), Initial and Final invoice number,
+amount (RM) and payment collected (Yes/No/Waived). Billing tiles total what has been entered; the list
+downloads as CSV.
+
+- Same sign-in and access as the TNMM Calculator: CCTaxLab session, approved staff with TNMM access plus admins.
+- Edge Function `tp-tracker-api` (deployed with verify_jwt off; it checks the CCTaxLab token itself):
+  `me`, `list`, `update` (fillable columns only, validated), `history`.
+- Tables `tp_engagements` and `tp_engagement_log` (every edit, who and when); schema in `tracker/setup.sql`.
+  No client data is stored in this repository.
+- The page is a standalone file (not part of `build.py`).
