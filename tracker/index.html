@@ -98,7 +98,7 @@ h1,h2{font-family:var(--font-display);letter-spacing:.01em}
 .status-msg.bad{color:var(--bad)}
 .status-msg.good{color:var(--good)}
 .tablewrap{overflow:auto;max-height:calc(100vh - 290px);min-height:360px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
-table{border-collapse:collapse;width:100%;font-size:12.5px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
 th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
 th.fill{background:#efe6cf}
 @media (prefers-color-scheme:dark){th.fill{background:#2a2f45}}
@@ -116,11 +116,37 @@ input.in.amt{min-width:112px;text-align:right;font-variant-numeric:tabular-nums}
 .in.saving{border-color:var(--gold)}
 .in.saved{border-color:var(--good)}
 .in.failed{border-color:var(--bad);background:var(--bad-bg)}
+.tabs{display:flex;gap:6px;margin:10px 0 12px;border-bottom:1px solid var(--line)}
+.tab{border:1px solid transparent;border-bottom:none;background:transparent;padding:8px 16px;border-radius:10px 10px 0 0;cursor:pointer;font-weight:700;color:var(--muted);margin-bottom:-1px}
+.tab[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:inset 0 3px 0 var(--gold)}
+.savebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.savebar .pending{font-weight:700;font-size:13px}
+.savebar .pending.has{color:var(--warn)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:disabled:hover{border-color:var(--line)}
+th.c-no,td.n{position:sticky;left:0;width:56px;min-width:56px;max-width:56px}
+th.c-client,td.client{position:sticky;left:56px;min-width:230px;max-width:300px;box-shadow:inset -1px 0 0 var(--line),6px 0 8px -6px rgba(16,26,51,.25)}
+td.n,td.client{background:var(--surface);z-index:1}
+th.c-no,th.c-client{z-index:3}
+tr.dirty td,tr.dirty td.n,tr.dirty td.client{background:#fff4d6}
+@media (prefers-color-scheme:dark){tr.dirty td,tr.dirty td.n,tr.dirty td.client{background:#3a3214}}
+.in.changed{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+td.act{white-space:nowrap;padding:4px 8px}
+td.act .btn{padding:4px 12px;font-size:12px}
+.loglist td.when{white-space:nowrap;font-variant-numeric:tabular-nums}
+.loglist td.by small{display:block;color:var(--muted)}
+.loglist td.what{min-width:360px}
+.loglist td.ln{color:var(--muted);font-variant-numeric:tabular-nums}
+.loglist td.lclient{font-weight:700;min-width:200px}
+.loglist td.what div{padding:1px 0}
+.loglist td.what b{font-weight:700}
+.loglist .arrow{color:var(--muted);padding:0 4px}
+.loglist .from{color:var(--muted);text-decoration:line-through}
 .pill{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 details.notes summary{cursor:pointer;color:var(--muted);font-size:12.5px}
 details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
 .skel{color:transparent;background:linear-gradient(90deg,var(--line-2),var(--surface-2),var(--line-2));border-radius:6px}
-@media print{.filters,.top .btn,.hint{display:none}.tablewrap{max-height:none;overflow:visible}}
+@media print{.filters,.top .btn,.hint,.savebar,.tabs,td.act,th.c-act{display:none}.tablewrap{max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -138,6 +164,13 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
   <section class="card" id="engagements">
     <div class="listhead">
       <h1 class="h2" style="font-size:30px">TP Server Check-Up (as at 30/11/2026)</h1>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-list" aria-selected="true" aria-controls="view-list" type="button">Engagement list</button>
+      <button class="tab" role="tab" id="tab-log" aria-selected="false" aria-controls="view-log" type="button">Logbook</button>
+    </div>
+    <div id="view-list" role="tabpanel" aria-labelledby="tab-list">
+    <div class="listhead">
       <span class="count">Showing <b id="count" class="num">0</b> lines · <button class="btn sm" id="csv" type="button">Download CSV</button></span>
     </div>
     <div class="filters" style="margin-top:8px">
@@ -172,19 +205,43 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       <label>Search <input class="search" id="f-q" type="search" placeholder="Client, group, year, invoice no" aria-label="Search"></label>
       <button class="btn sm" id="reset" type="button">Reset filters</button>
     </div>
-    <p class="hint">Scroll right to fill in sign-off and billing. Each entry saves as soon as you pick an option or leave a box.</p>
+    <p class="hint">Scroll right to fill in sign-off and billing, then press <b>Save</b> on the line, or <b>Save all changes</b>. Lines with unsaved changes are highlighted.</p>
+    <div class="savebar" id="savebar">
+      <span class="pending" id="pending">No unsaved changes</span>
+      <button class="btn primary sm" id="saveall" type="button" disabled>Save all changes</button>
+      <button class="btn sm" id="discard" type="button" disabled>Discard changes</button>
+    </div>
     <p class="status-msg" id="savemsg" role="status" aria-live="polite"></p>
     <div class="tablewrap">
       <table>
         <thead><tr>
-          <th>No</th><th>Client / entity</th><th>Group</th><th>Location</th><th>Financial year / YA</th><th>TPD type</th><th>Status</th><th>Evidence on file (latest)</th>
+          <th class="c-no">No</th><th class="c-client">Client / entity</th><th>Group</th><th>Location</th><th>Financial year / YA</th><th>TPD type</th><th>Status</th><th>Evidence on file (latest)</th>
           <th class="fill">Signed report in server</th><th class="fill">Final status</th>
           <th class="fill">Initial inv no</th><th class="fill">Initial inv amt (RM)</th><th class="fill">Initial payment collected</th>
           <th class="fill">Final inv no</th><th class="fill">Final inv amt (RM)</th><th class="fill">Final payment collected</th>
+          <th class="c-act">Save</th>
           <th>Last updated</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
+    </div>
+    </div>
+
+    <div id="view-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <div class="filters">
+        <label>Changed by <select class="sel" id="l-by" aria-label="Changed by"></select></label>
+        <label>Search <input class="search" id="l-q" type="search" placeholder="Client, line no, field, value" aria-label="Search logbook"></label>
+        <button class="btn sm" id="l-refresh" type="button">Refresh</button>
+        <button class="btn sm" id="l-csv" type="button">Download logbook CSV</button>
+      </div>
+      <p class="hint">Every saved change: what was changed, from and to, by whom and when. Newest first.</p>
+      <p class="status-msg" id="logmsg" role="status" aria-live="polite"></p>
+      <div class="tablewrap">
+        <table class="loglist">
+          <thead><tr><th>Date and time</th><th>Changed by</th><th>No</th><th>Client / entity</th><th>What changed</th></tr></thead>
+          <tbody id="logrows"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -193,7 +250,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     <ul>
       <li>Each line is an engagement (entity × financial year). A few lines cover several group entities with the same status.</li>
       <li>Statuses come from file names and dates in the TP server folder, not from opening each report.</li>
-      <li>"Invoiced, not yet collected" is any line with an invoice amount whose payment is marked No or not yet marked. Every edit is recorded with who made it and when.</li>
+      <li>"Invoiced, not yet collected" is any line with an invoice amount whose payment is marked No or not yet marked. Every save is recorded in the Logbook with what changed, who saved it and when.</li>
     </ul>
   </details>
 </main>
@@ -317,14 +374,20 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       c.className = 'in' + (spec.kind === 'amount' ? ' amt' : spec.kind === 'text' ? ' txt' : '') + (spec.cls ? ' ' + spec.cls : '');
       c.dataset.f = spec.f;
       c.setAttribute('aria-label', `${spec.label}, line ${r.no}`);
-      c.addEventListener('change', () => save(r.no, c));
+      c.addEventListener('input', () => markDirty(r.no));
+      c.addEventListener('change', () => markDirty(r.no));
       td.append(c); tr.append(td);
     });
+    const act = document.createElement('td'); act.className = 'act';
+    const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'btn primary'; sb.textContent = 'Save'; sb.disabled = true;
+    sb.setAttribute('aria-label', `Save line ${r.no}`);
+    sb.addEventListener('click', () => saveRow(r.no));
+    act.append(sb); tr.append(act);
     const upd = document.createElement('td'); upd.className = 'upd'; tr.append(upd);
-    tr._cells = cells; tr._upd = upd;
+    tr._cells = cells; tr._upd = upd; tr._save = sb;
     return tr;
   }
-  function fillRow(tr, r) {
+  function fillRow(tr, r, force) {
     const c = tr._cells;
     c[0].textContent = r.no; c[1].textContent = r.client; c[2].textContent = r.client_group || '–'; c[3].textContent = r.location;
     c[4].textContent = r.fy; c[5].textContent = r.doc_type_raw;
@@ -332,8 +395,9 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = COLOR(r.status);
     pill.append(sw, document.createTextNode(r.status)); c[6].replaceChildren(pill);
     c[7].textContent = r.evidence;
+    const keep = !force && dirty.has(r.no);
     tr.querySelectorAll('[data-f]').forEach((inp) => {
-      if (document.activeElement === inp) return;
+      if (keep || (!force && document.activeElement === inp)) return;
       const v = r[inp.dataset.f]; const s = v == null ? '' : String(v);
       if (inp.value !== s) inp.value = s;
     });
@@ -344,7 +408,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     $('#count').textContent = fmtN(rows.length);
     const tb = $('#rows');
     if (!rows.length) {
-      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 17; td.textContent = 'No engagement lines match these filters.'; tr.append(td);
+      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 18; td.textContent = 'No engagement lines match these filters.'; tr.append(td);
       tb.replaceChildren(tr); return;
     }
     const wanted = rows.map((r) => { let tr = rowEls.get(r.no); if (!tr) { tr = makeRow(r); rowEls.set(r.no, tr); } fillRow(tr, r); return tr; });
@@ -353,34 +417,160 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
   }
   function render() { renderTable(); }
 
-  async function save(no, inp) {
-    const f = inp.dataset.f;
-    const value = inp.type === 'number' ? (inp.value === '' ? null : Number(inp.value)) : inp.value.trim();
-    inp.classList.remove('saved', 'failed'); inp.classList.add('saving');
-    const msg = $('#savemsg');
+  /* ---------- unsaved changes and Save ---------- */
+  const dirty = new Set();
+  const rowOf = (no) => state.rows.find((r) => r.no === no);
+  const same = (a, b, amount) => (amount ? (a === '' && b === '') || (a !== '' && b !== '' && Number(a) === Number(b)) : a === b);
+  function rowChanges(no) {
+    const tr = rowEls.get(no), r = rowOf(no), out = {};
+    if (!tr || !r) return out;
+    tr.querySelectorAll('[data-f]').forEach((inp) => {
+      const f = inp.dataset.f, amount = inp.type === 'number';
+      const saved = r[f] == null ? '' : String(r[f]);
+      const now = inp.value.trim();
+      const changed = !same(now, saved, amount);
+      inp.classList.toggle('changed', changed);
+      if (changed) out[f] = now === '' ? null : (amount ? Number(now) : now);
+    });
+    return out;
+  }
+  function markDirty(no) {
+    const tr = rowEls.get(no); if (!tr) return;
+    const has = Object.keys(rowChanges(no)).length > 0;
+    tr.classList.toggle('dirty', has);
+    tr._save.disabled = !has;
+    if (has) dirty.add(no); else dirty.delete(no);
+    updatePending();
+  }
+  function updatePending() {
+    const n = dirty.size, el = $('#pending');
+    el.textContent = n ? `${n} line${n === 1 ? '' : 's'} with unsaved changes` : 'No unsaved changes';
+    el.classList.toggle('has', n > 0);
+    $('#saveall').disabled = n === 0; $('#discard').disabled = n === 0;
+  }
+  async function saveRow(no, quiet) {
+    const tr = rowEls.get(no), fields = rowChanges(no), msg = $('#savemsg');
+    if (!Object.keys(fields).length) { markDirty(no); return true; }
+    const bad = Object.entries(fields).find(([f, v]) => typeof v === 'number' && (!Number.isFinite(v) || v < 0));
+    if (bad) { msg.className = 'status-msg bad'; msg.textContent = `Line ${no}: amounts must be 0 or more.`; return false; }
+    tr._save.disabled = true; tr._save.textContent = 'Saving…';
     try {
-      const out = await api('update', { no, fields: { [f]: value } });
+      const out = await api('update', { no, fields });
       if (out.row) { const i = state.rows.findIndex((r) => r.no === no); if (i >= 0) state.rows[i] = norm(out.row); }
-      inp.classList.remove('saving'); inp.classList.add('saved');
-      setTimeout(() => inp.classList.remove('saved'), 1500);
-      msg.className = 'status-msg good'; msg.textContent = `Saved line ${no}.`;
-      renderTable();
+      dirty.delete(no);
+      fillRow(tr, rowOf(no), true);
+      tr._save.textContent = 'Save';
+      markDirty(no);
+      state.logStale = true;
+      if (!quiet) { msg.className = 'status-msg good'; msg.textContent = `Saved line ${no}.`; }
+      return true;
     } catch (e) {
-      inp.classList.remove('saving'); inp.classList.add('failed');
+      tr._save.textContent = 'Save'; tr._save.disabled = false;
       msg.className = 'status-msg bad'; msg.textContent = `Line ${no} wasn’t saved: ${e.message}`;
       if (e.status === 401) authBox('Sign in through CCTaxLab', 'Your CCTaxLab sign-in has expired. Sign in again, then come back.');
+      return false;
     }
   }
+  $('#saveall').addEventListener('click', async () => {
+    const nos = [...dirty].sort((a, b) => a - b), msg = $('#savemsg');
+    $('#saveall').disabled = true;
+    let ok = 0, failed = [];
+    for (const no of nos) { (await saveRow(no, true)) ? ok++ : failed.push(no); }
+    if (failed.length) { msg.className = 'status-msg bad'; msg.textContent = `Saved ${ok} line${ok === 1 ? '' : 's'}; not saved: ${failed.join(', ')}.`; }
+    else { msg.className = 'status-msg good'; msg.textContent = `Saved ${ok} line${ok === 1 ? '' : 's'}.`; }
+    updatePending();
+  });
+  $('#discard').addEventListener('click', () => {
+    [...dirty].forEach((no) => { const tr = rowEls.get(no); dirty.delete(no); fillRow(tr, rowOf(no), true); markDirty(no); });
+    $('#savemsg').className = 'status-msg'; $('#savemsg').textContent = 'Unsaved changes discarded.';
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ---------- Logbook ---------- */
+  const FIELD_LABEL = Object.fromEntries(FILL.map((s) => [s.f, s.label]));
+  const showVal = (f, v) => (v == null || v === '' ? '–' : (f.endsWith('_amt') ? 'RM ' + fmtRM(Number(v)) : String(v)));
+  const fmtWhen = (t) => d3.timeFormat('%d %b %Y %H:%M')(new Date(t));
+  state.log = null; state.logStale = true;
+  function setTab(which) {
+    const log = which === 'log';
+    $('#tab-list').setAttribute('aria-selected', String(!log)); $('#tab-log').setAttribute('aria-selected', String(log));
+    $('#view-list').hidden = log; $('#view-log').hidden = !log;
+    if (log && state.logStale) loadLog();
+  }
+  $('#tab-list').addEventListener('click', () => setTab('list'));
+  $('#tab-log').addEventListener('click', () => setTab('log'));
+  async function loadLog() {
+    const msg = $('#logmsg');
+    msg.className = 'status-msg'; msg.textContent = 'Loading the logbook…';
+    try {
+      const out = await api('log', { limit: 2000 });
+      state.log = out.log || []; state.logStale = false;
+      const people = [...new Set(state.log.map((e) => e.changed_by).filter(Boolean))].sort();
+      const sel = $('#l-by'), keep = sel.value;
+      sel.replaceChildren(new Option('Everyone', ''), ...people.map((p) => new Option(p, p)));
+      sel.value = people.includes(keep) ? keep : '';
+      msg.textContent = '';
+      renderLog();
+    } catch (e) {
+      msg.className = 'status-msg bad'; msg.textContent = 'Couldn’t load the logbook: ' + e.message;
+    }
+  }
+  function logRows() {
+    const by = $('#l-by').value, q = $('#l-q').value.trim().toLowerCase();
+    return (state.log || []).filter((e) => (!by || e.changed_by === by) && (!q || [e.no, e.client, e.changed_by, e.changed_by_email,
+      ...Object.entries(e.changes || {}).flatMap(([f, c]) => [FIELD_LABEL[f] || f, c.from, c.to])].join(' ').toLowerCase().includes(q)));
+  }
+  function renderLog() {
+    const rows = logRows(), tb = $('#logrows');
+    if (!rows.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5;
+      td.textContent = (state.log || []).length ? 'No logbook entries match these filters.' : 'Nothing has been saved yet. Changes appear here once someone presses Save.';
+      tr.append(td); tb.replaceChildren(tr); return;
+    }
+    tb.replaceChildren(...rows.map((e) => {
+      const tr = document.createElement('tr');
+      const td = (cls) => { const c = document.createElement('td'); if (cls) c.className = cls; tr.append(c); return c; };
+      td('when').textContent = fmtWhen(e.changed_at);
+      const by = td('by'); by.textContent = e.changed_by || '–';
+      if (e.changed_by_email && e.changed_by_email !== e.changed_by) { const sm = document.createElement('small'); sm.textContent = e.changed_by_email; by.append(sm); }
+      td('ln').textContent = e.no;
+      td('lclient').textContent = e.client;
+      const what = td('what');
+      Object.entries(e.changes || {}).forEach(([f, c]) => {
+        const d = document.createElement('div');
+        const b = document.createElement('b'); b.textContent = (FIELD_LABEL[f] || f) + ': ';
+        const fr = document.createElement('span'); fr.className = 'from'; fr.textContent = showVal(f, c.from);
+        const ar = document.createElement('span'); ar.className = 'arrow'; ar.textContent = '→';
+        const to = document.createElement('span'); to.textContent = showVal(f, c.to);
+        d.append(b, fr, ar, to); what.append(d);
+      });
+      return tr;
+    }));
+  }
+  $('#l-by').addEventListener('change', renderLog);
+  $('#l-q').addEventListener('input', renderLog);
+  $('#l-refresh').addEventListener('click', loadLog);
+  $('#l-csv').addEventListener('click', () => {
+    const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [['Date and time', 'Changed by', 'Email', 'No', 'Client / Entity', 'Field', 'From', 'To'].join(',')];
+    logRows().forEach((e) => Object.entries(e.changes || {}).forEach(([f, c]) => {
+      lines.push([fmtWhen(e.changed_at), e.changed_by, e.changed_by_email, e.no, e.client, FIELD_LABEL[f] || f, c.from, c.to].map(esc).join(','));
+    }));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'TP_Server_CheckUp_Logbook_' + d3.timeFormat('%Y%m%d')(new Date()) + '.csv';
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
 
   /* ---------- CSV ---------- */
   $('#csv').addEventListener('click', () => {
     const cols = ['no', 'client', 'client_group', 'location', 'fy', 'doc_type_raw', 'status', 'evidence', ...FILL.map((s) => s.f), 'updated_by', 'updated_at'];
-    const head = ['No', 'Client / Entity', 'Group', 'Location', 'Financial year / YA', 'TP documentation type', 'Status', 'Evidence on file (latest)', 'Signed Report in Server', 'Final Status', 'Initial Inv No', 'Initial Inv Amt', 'Initial Payment Collected', 'Final Inv No', 'Final Inv Amt', 'Final Payment Collected', 'Updated by', 'Updated at'];
+    const head = ['No', 'Client / Entity', 'Group', 'Location', 'Financial year / YA', 'TP documentation type', 'Status', 'Evidence on file (latest)', 'Signed Report in Server', 'Final Status', 'Initial Inv No', 'Initial Inv Amt', 'Initial Payment Collected', 'Final Inv No', 'Final Inv Amt', 'Final Payment Collected', 'Last updated by', 'Last updated at'];
     const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const lines = [head.join(','), ...listRows().map((r) => cols.map((c) => esc(r[c])).join(','))];
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = 'TP_Engagement_Tracker_' + d3.timeFormat('%Y%m%d')(new Date()) + '.csv';
+    a.download = 'TP_Server_CheckUp_' + d3.timeFormat('%Y%m%d')(new Date()) + '.csv';
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 

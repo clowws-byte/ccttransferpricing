@@ -131,6 +131,21 @@ Deno.serve(async (req) => {
       return json({ history: data });
     }
 
+    if (action === "log") {
+      // Logbook: every saved change across all engagement lines, newest first, with the client name.
+      const b = await req.json().catch(() => ({}));
+      const limit = Math.min(Math.max(Number(b.limit) || 1000, 1), 5000);
+      const { data, error } = await db.from("tp_engagement_log")
+        .select("id,no,changes,changed_by,changed_by_email,changed_at,tp_engagements(client)")
+        .order("changed_at", { ascending: false }).limit(limit);
+      if (error) throw error;
+      const log = (data ?? []).map((e: Record<string, unknown>) => ({
+        id: e.id, no: e.no, changes: e.changes, changed_by: e.changed_by, changed_by_email: e.changed_by_email, changed_at: e.changed_at,
+        client: (e.tp_engagements as { client?: string } | null)?.client ?? "",
+      }));
+      return json({ log });
+    }
+
     return json({ error: "Unknown action." }, 400);
   } catch (e) {
     console.log("tp-tracker-api error", e);
