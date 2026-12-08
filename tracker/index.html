@@ -324,7 +324,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       if (!me.ok) {
         if (me.reason === 'signin') authBox('Sign in through CCTaxLab', 'Your CCTaxLab sign-in has expired. Sign in again, then come back.');
         else if (me.reason === 'not_approved') authBox('Account not approved', 'Your CCTaxLab account is waiting for approval.', '', 'Check again');
-        else authBox('No access yet', 'TP Server Check-Up is open to staff with TNMM access. Ask an admin to grant it in CCTaxLab → Admin → Access.', '', 'Check again');
+        else authBox('No access yet', 'TP Server Check-Up is open to staff who can see it in CCTaxLab. Ask an admin to make it visible to you in CCTaxLab → Admin → Visibility.', '', 'Check again');
         return;
       }
       $('#who').textContent = (me.profile && (me.profile.name || me.profile.email)) || '';
