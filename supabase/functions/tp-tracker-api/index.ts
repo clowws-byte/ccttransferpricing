@@ -1,6 +1,7 @@
 // TP Engagement Tracker API (Transfer Pricing project).
-// Same access rule as tnmm-api: the caller signs in through the CCTaxLab portal, this function verifies that
-// sign-in with CCTaxLab and allows approved staff who can see the TNMM application there, plus CCTaxLab admins.
+// Access follows CCTaxLab: the caller signs in through the CCTaxLab portal, this function verifies that
+// sign-in with CCTaxLab and allows approved staff who can see the TP Server Check-Up application there
+// (CCTaxLab's own visibility rules: workspace, folder, application, branch and user grants), plus CCTaxLab admins.
 // Data lives in public.tp_engagements (one row per engagement line) and public.tp_engagement_log (edit history).
 // Deploy with verify_jwt = false: the bearer token is a CCTaxLab token, checked below.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -8,7 +9,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const CCT_URL = "https://orszbsqshrzhjgtlihzc.supabase.co";
 const CCT_KEY = "sb_publishable_by4wqCu53U9son8u0kp1qA_Uij0ysHW"; // CCTaxLab public (publishable) key
-const APP_MATCH = Deno.env.get("TNMM_PORTAL_URL_MATCH") ?? "tnmm-benchmarking";
+// The tracker's own link as listed in CCTaxLab. Whoever CCTaxLab shows that application to may use the tracker.
+const APP_MATCH = Deno.env.get("TRACKER_PORTAL_URL_MATCH") ?? "ccttransferpricing/tracker";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -79,7 +81,7 @@ Deno.serve(async (req) => {
       profile: who.profile ? { name: who.profile.full_name, email: who.profile.email, admin: !!who.profile.is_admin, branch: who.profile.branch } : null });
   }
   if (who.error) {
-    const msg = who.error === "signin" ? "Please sign in to CCTaxLab again." : who.error === "not_approved" ? "Your CCTaxLab account is not approved." : "You don't have access to the TP tracker. Ask an admin to grant TNMM access in CCTaxLab → Admin → Access.";
+    const msg = who.error === "signin" ? "Please sign in to CCTaxLab again." : who.error === "not_approved" ? "Your CCTaxLab account is not approved." : "You don't have access to TP Server Check-Up. Ask an admin to make it visible to you in CCTaxLab → Admin → Visibility.";
     return json({ error: msg, reason: who.error }, who.error === "signin" ? 401 : 403);
   }
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

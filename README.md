@@ -39,7 +39,9 @@ collected (Yes/No/Waived). No and Client columns stay frozen while scrolling rig
 Save (per line, or Save all changes; Discard reverts). A Logbook tab lists every saved change (field, from, to,
 who, when) with filters and CSV download. The list downloads as CSV.
 
-- Same sign-in and access as the TNMM Calculator: CCTaxLab session, approved staff with TNMM access plus admins.
+- Same sign-in as the TNMM Calculator (CCTaxLab session). Access follows CCTaxLab: approved staff who can see the
+  TP Server Check-Up application in CCTaxLab (Admin → Visibility), plus admins. The function looks for the portal
+  application whose link contains `ccttransferpricing/tracker` (override with the `TRACKER_PORTAL_URL_MATCH` secret).
 - Edge Function `tp-tracker-api` (deployed with verify_jwt off; it checks the CCTaxLab token itself):
   `me`, `list`, `update` (fillable columns only, validated), `history`, `log` (logbook).
 - Tables `tp_engagements` and `tp_engagement_log` (every edit, who and when); schema in `tracker/setup.sql`.
