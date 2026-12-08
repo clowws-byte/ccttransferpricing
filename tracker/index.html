@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TP Engagement Tracker</title>
+<title>TP Server Check-Up (as at 30/11/2026)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -47,6 +47,7 @@ h1,h2{font-family:var(--font-display);letter-spacing:.01em}
 .top{background:var(--navy);color:#f3ecd9;display:flex;align-items:center;gap:14px;padding:12px 24px;flex-wrap:wrap;border-bottom:2px solid var(--gold)}
 .top b{font-family:var(--font-display);font-size:26px;font-weight:600;color:#fff}
 .top b em{font-style:normal;color:var(--gold-2)}
+.top b .asat{font-family:var(--font-body);font-size:14px;font-weight:600;color:#e9dfc4;margin-left:6px}
 .top .spacer{flex:1}
 .top .who{font-size:13px;color:#e9dfc4}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:700;text-decoration:none;color:inherit}
@@ -55,7 +56,7 @@ h1,h2{font-family:var(--font-display);letter-spacing:.01em}
 .btn.sm{padding:5px 12px;font-size:12.5px}
 .top .btn{background:transparent;color:#f3ecd9;border-color:rgba(227,203,143,.45)}
 
-.wrap{max-width:1400px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:22px}
+.wrap{max-width:none;margin:0;padding:20px 24px;display:flex;flex-direction:column;gap:22px}
 .authbox{max-width:460px;margin:60px auto;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:32px}
 .authbox h1{margin:0 0 8px;font-size:30px}
 .authbox .err{color:var(--bad)}
@@ -96,7 +97,7 @@ h1,h2{font-family:var(--font-display);letter-spacing:.01em}
 .status-msg{font-size:12.5px;margin:0 0 8px;min-height:1.2em}
 .status-msg.bad{color:var(--bad)}
 .status-msg.good{color:var(--good)}
-.tablewrap{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.tablewrap{overflow:auto;max-height:calc(100vh - 290px);min-height:360px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
 th.fill{background:#efe6cf}
@@ -124,7 +125,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
 </head>
 <body>
 <header class="top">
-  <b>TP <em>Engagement Tracker</em></b>
+  <b>TP Server <em>Check-Up</em> <span class="asat">(as at 30/11/2026)</span></b>
   <div class="spacer"></div>
   <span class="who" id="who" hidden></span>
   <a class="btn sm" id="tnmmlink" href="#">TNMM Calculator</a>
@@ -134,42 +135,14 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
 <div id="authview"><p style="text-align:center;margin-top:60px;color:var(--muted)">Loading…</p></div>
 
 <main class="wrap" id="app" hidden>
-  <section class="head" id="overview">
-    <h1>Transfer pricing engagements: master check-up</h1>
-    <p class="sub">Status of every TP documentation engagement line, from the master check-up as at 5 December 2026, with sign-off and billing kept here</p>
-    <p class="take" id="take"></p>
-  </section>
-
-  <div class="filters" id="filters">
-    <label>Location <select class="sel" id="f-loc" aria-label="Location"></select></label>
-    <label>Documentation type <select class="sel" id="f-type" aria-label="Documentation type"></select></label>
-    <button class="btn sm" id="reset" type="button">Reset filters</button>
-  </div>
-
-  <section id="status-tiles">
-    <div class="tiles" id="tiles"></div>
-  </section>
-
-  <section id="billing">
-    <h2 class="h2">Sign-off and billing</h2>
-    <p class="desc">Totals of what has been entered in the engagement list, after the location and type filters</p>
-    <div class="tiles" id="billtiles"></div>
-  </section>
-
-  <ul class="legend" id="legend" aria-label="Status colours"></ul>
-
-  <section class="charts">
-    <div class="card" id="by-location"><h2 class="h2">Status by location</h2><p class="desc">Engagement lines per office folder, split by status</p><div class="chart" id="c-loc"></div></div>
-    <div class="card" id="by-year"><h2 class="h2">Status by financial year</h2><p class="desc">Grouped by the latest year each engagement covers</p><div class="chart" id="c-year"></div></div>
-    <div class="card" id="by-type"><h2 class="h2">Documentation type</h2><p class="desc">Engagement lines by TPD type stated in the folder</p><div class="chart" id="c-type"></div></div>
-  </section>
-
   <section class="card" id="engagements">
     <div class="listhead">
-      <h2 class="h2">Engagement list</h2>
+      <h1 class="h2" style="font-size:30px">TP Server Check-Up (as at 30/11/2026)</h1>
       <span class="count">Showing <b id="count" class="num">0</b> lines · <button class="btn sm" id="csv" type="button">Download CSV</button></span>
     </div>
     <div class="filters" style="margin-top:8px">
+      <label>Location <select class="sel" id="f-loc" aria-label="Location"></select></label>
+      <label>Documentation type <select class="sel" id="f-type" aria-label="Documentation type"></select></label>
       <label>Status
         <select class="sel" id="f-status" aria-label="Status">
           <option value="">All statuses</option>
@@ -197,6 +170,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
         </select>
       </label>
       <label>Search <input class="search" id="f-q" type="search" placeholder="Client, group, year, invoice no" aria-label="Search"></label>
+      <button class="btn sm" id="reset" type="button">Reset filters</button>
     </div>
     <p class="hint">Scroll right to fill in sign-off and billing. Each entry saves as soon as you pick an option or leave a box.</p>
     <p class="status-msg" id="savemsg" role="status" aria-live="polite"></p>
@@ -215,13 +189,11 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
   </section>
 
   <details class="notes" id="notes">
-    <summary>Notes on how these numbers are counted</summary>
+    <summary>Notes</summary>
     <ul>
-      <li>Each count is an engagement line (entity × financial year). A few lines cover several group entities with the same status.</li>
-      <li>Statuses come from file names and dates in the TP folder as at 5 Dec 2026, not from opening each report.</li>
-      <li>"Status by financial year" uses the latest year a line covers, so a 2019–2021 engagement counts under 2021; lines marked "tbc" show as Not stated.</li>
-      <li>Documentation types are grouped from the folder description. Lines described only as "TPD", "TP report" or "tbc" count as Type not stated.</li>
-      <li>Outstanding is any invoiced amount whose payment is marked No or not yet marked. Waived amounts are kept apart. Every edit is recorded with who made it and when.</li>
+      <li>Each line is an engagement (entity × financial year). A few lines cover several group entities with the same status.</li>
+      <li>Statuses come from file names and dates in the TP server folder, not from opening each report.</li>
+      <li>"Invoiced, not yet collected" is any line with an invoice amount whose payment is marked No or not yet marked. Every edit is recorded with who made it and when.</li>
     </ul>
   </details>
 </main>
@@ -280,13 +252,13 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     if (!window.supabase || !window.d3) { authBox('Something didn’t load', 'The page could not load its libraries. Check your connection and refresh.'); return; }
     if (!state.sb) state.sb = window.supabase.createClient(cfg.cctUrl, cfg.cctKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     const { data } = await state.sb.auth.getSession();
-    if (!data.session) { authBox('Sign in through CCTaxLab', 'The TP Engagement Tracker uses your CCTaxLab account. Sign in to the portal, then come back to this page.'); return; }
+    if (!data.session) { authBox('Sign in through CCTaxLab', 'TP Server Check-Up uses your CCTaxLab account. Sign in to the portal, then come back to this page.'); return; }
     try {
       const me = await api('me');
       if (!me.ok) {
         if (me.reason === 'signin') authBox('Sign in through CCTaxLab', 'Your CCTaxLab sign-in has expired. Sign in again, then come back.');
         else if (me.reason === 'not_approved') authBox('Account not approved', 'Your CCTaxLab account is waiting for approval.', '', 'Check again');
-        else authBox('No access yet', 'The tracker is open to staff with TNMM access. Ask an admin to grant it in CCTaxLab → Admin → Access.', '', 'Check again');
+        else authBox('No access yet', 'TP Server Check-Up is open to staff with TNMM access. Ask an admin to grant it in CCTaxLab → Admin → Access.', '', 'Check again');
         return;
       }
       $('#who').textContent = (me.profile && (me.profile.name || me.profile.email)) || '';
@@ -296,7 +268,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       $('#authview').hidden = true; $('#app').hidden = false;
       buildFilters(); render();
     } catch (e) {
-      authBox('Couldn’t load the tracker', 'The tracker server didn’t answer as expected.', e.message, 'Try again');
+      authBox('Couldn’t load the check-up', 'The server didn’t answer as expected.', e.message, 'Try again');
     }
   }
   const norm = (r) => ({ ...r, init_inv_amt: r.init_inv_amt == null ? null : Number(r.init_inv_amt), final_inv_amt: r.final_inv_amt == null ? null : Number(r.final_inv_amt) });
@@ -318,8 +290,6 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     const fill = (sel, vals, all) => { sel.replaceChildren(new Option(all, ''), ...vals.map((v) => new Option(v, v))); };
     fill($('#f-loc'), [...new Set(state.rows.map((r) => r.location))].sort(), 'All locations');
     fill($('#f-type'), [...new Set(state.rows.map((r) => r.doc_type))].sort(), 'All types');
-    const legend = ORDER.map((s) => { const li = document.createElement('li'); const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = COLOR(s); li.append(sw, document.createTextNode(LABEL[s])); return li; });
-    $('#legend').replaceChildren(...legend);
   }
   const bind = (id, key, ev = 'change') => $(id).addEventListener(ev, (e) => { state.filters[key] = e.target.value; key === 'q' ? renderTable() : (['status', 'final', 'pay'].includes(key) ? renderTable() : render()); });
   bind('#f-loc', 'loc'); bind('#f-type', 'type'); bind('#f-status', 'status'); bind('#f-final', 'final'); bind('#f-pay', 'pay');
@@ -329,118 +299,6 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     ['#f-loc', '#f-type', '#f-status', '#f-final', '#f-pay', '#f-q'].forEach((s) => { $(s).value = ''; });
     render();
   });
-
-  /* ---------- summary, tiles ---------- */
-  function tile(label, value, note, color) {
-    const d = document.createElement('div'); d.className = 'card tile';
-    const l = document.createElement('span'); l.className = 'lab';
-    if (color) { const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = color; l.append(sw); }
-    l.append(document.createTextNode(label));
-    const v = document.createElement('span'); v.className = 'val'; v.textContent = value;
-    const n = document.createElement('span'); n.className = 'note'; n.textContent = note;
-    d.append(l, v, n); return d;
-  }
-  function renderSummary() {
-    const rows = baseRows(), total = rows.length;
-    const cnt = (s) => rows.filter((r) => r.status === s).length;
-    const pct = (n) => (total ? Math.round(n / total * 100) : 0);
-    const done = cnt('Completed') + cnt('Final issued, unsigned');
-    const open = rows.filter((r) => OPEN.includes(r.status)).length;
-    const take = $('#take'); take.replaceChildren();
-    const b = (t) => { const e = document.createElement('b'); e.textContent = t; return e; };
-    take.append(b(fmtN(total)), ' engagement lines are on file. ', b(pct(done) + '%'), ' are completed or issued as final, ', b(fmtN(open)), ' are still open (awaiting sign-off, in draft or not started), and ', b(fmtN(cnt('Final issued, unsigned'))), ' finals have no signed copy on file yet.');
-    $('#tiles').replaceChildren(tile('Total engagement lines', fmtN(total), 'entity × year'),
-      ...ORDER.map((s) => tile(LABEL[s], fmtN(cnt(s)), pct(cnt(s)) + '% of lines', COLOR(s))));
-    let invoiced = 0, collected = 0, outstanding = 0, waived = 0;
-    rows.forEach((r) => [['init_inv_amt', 'init_paid'], ['final_inv_amt', 'final_paid']].forEach(([a, p]) => {
-      const v = r[a] || 0; invoiced += v;
-      if (r[p] === 'Yes') collected += v; else if (r[p] === 'Waived') waived += v; else outstanding += v;
-    }));
-    $('#billtiles').replaceChildren(
-      tile('Signed report in server', fmtN(rows.filter((r) => r.signed === 'Yes').length), 'lines marked Yes'),
-      tile('Final sent', fmtN(rows.filter((r) => r.final_status === 'Final Sent').length), 'lines with final status Final Sent'),
-      tile('Total invoiced (RM)', fmtRM(invoiced), 'initial + final invoices'),
-      tile('Collected (RM)', fmtRM(collected), 'payment collected = Yes'),
-      tile('Outstanding (RM)', fmtRM(outstanding), 'invoiced, payment No or not yet marked'),
-      tile('Waived (RM)', fmtRM(waived), 'payment collected = Waived'));
-  }
-
-  /* ---------- charts ---------- */
-  function tipper(el) {
-    const tip = d3.select(el).append('div').attr('class', 'tip').attr('hidden', true);
-    return {
-      show(ev, title, lines) {
-        tip.selectAll('*').remove(); tip.append('div').attr('class', 't').text(title);
-        lines.forEach((l) => tip.append('div').attr('class', l.m ? 'm' : null).text(l.t));
-        tip.attr('hidden', null);
-        const [x, y] = d3.pointer(ev, el); const w = tip.node().offsetWidth;
-        tip.style('left', Math.max(0, Math.min(el.clientWidth - w, x + 12)) + 'px').style('top', (y + 14) + 'px');
-      },
-      hide() { tip.attr('hidden', true); },
-    };
-  }
-  function group(rows, key) {
-    const m = new Map();
-    rows.forEach((r) => { if (!m.has(r[key])) m.set(r[key], Object.assign({ label: r[key], total: 0 }, Object.fromEntries(ORDER.map((s) => [s, 0])))); const o = m.get(r[key]); o[r.status]++; o.total++; });
-    return [...m.values()];
-  }
-  function hbar(el, data, keys, color) {
-    el.replaceChildren();
-    if (!data.length) { el.textContent = 'No engagement lines match these filters.'; return; }
-    const W = el.clientWidth || 600, rowH = 24, gap = 8, H = data.length * (rowH + gap);
-    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Bar chart of engagement lines');
-    const meas = svg.append('g'); let maxL = 0;
-    data.forEach((d) => { maxL = Math.max(maxL, meas.append('text').attr('class', 'tick').text(d.label).node().getComputedTextLength()); });
-    meas.remove();
-    const left = Math.min(maxL + 10, W * 0.45);
-    const tot = (d) => keys.reduce((s, k) => s + (d[k] || 0), 0);
-    const x = d3.scaleLinear().domain([0, d3.max(data, tot) || 1]).range([left, W - 36]);
-    const tip = tipper(el);
-    data.forEach((d, i) => {
-      const g = svg.append('g').attr('transform', `translate(0,${i * (rowH + gap)})`);
-      const lab = g.append('text').attr('class', 'tick').attr('x', left - 8).attr('y', rowH / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(d.label);
-      let s = String(d.label);
-      while (lab.node().getComputedTextLength() > left - 10 && s.length > 4) { s = s.slice(0, -1); lab.text(s + '…'); }
-      let x0 = 0; const total = tot(d);
-      keys.forEach((k) => {
-        const v = d[k] || 0; if (!v) return;
-        g.append('rect').attr('x', x(x0)).attr('width', Math.max(1, x(x0 + v) - x(x0) - 1)).attr('height', rowH).attr('rx', 2).style('fill', color(k))
-          .on('pointermove', (ev) => tip.show(ev, d.label, keys.length > 1 ? [{ t: `${LABEL[k]}: ${v} (${Math.round(v / total * 100)}%)` }, { t: `Total: ${total}`, m: 1 }] : [{ t: `${v} engagement line${v === 1 ? '' : 's'}` }]))
-          .on('pointerleave', tip.hide);
-        x0 += v;
-      });
-      g.append('text').attr('class', 'v').attr('x', x(x0) + 6).attr('y', rowH / 2).attr('dy', '0.35em').text(total);
-    });
-  }
-  function vbar(el, data) {
-    el.replaceChildren();
-    if (!data.length) { el.textContent = 'No engagement lines match these filters.'; return; }
-    const W = el.clientWidth || 600, H = 240, m = { t: 18, b: 26 };
-    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Stacked column chart of engagement lines by financial year and status');
-    const x = d3.scaleBand().domain(data.map((d) => d.label)).range([4, W - 4]).padding(0.22);
-    const y = d3.scaleLinear().domain([0, d3.max(data, (d) => d.total) || 1]).range([H - m.b, m.t]);
-    const tip = tipper(el);
-    data.forEach((d) => {
-      let y0 = 0;
-      ORDER.forEach((k) => {
-        const v = d[k]; if (!v) return;
-        svg.append('rect').attr('x', x(d.label)).attr('width', x.bandwidth()).attr('y', y(y0 + v)).attr('height', Math.max(1, y(y0) - y(y0 + v) - 1)).style('fill', COLOR(k))
-          .on('pointermove', (ev) => tip.show(ev, d.label, [{ t: `${LABEL[k]}: ${v} (${Math.round(v / d.total * 100)}%)` }, { t: `Total: ${d.total}`, m: 1 }]))
-          .on('pointerleave', tip.hide);
-        y0 += v;
-      });
-      svg.append('text').attr('class', 'v').attr('x', x(d.label) + x.bandwidth() / 2).attr('y', y(y0) - 4).attr('text-anchor', 'middle').text(d.total);
-    });
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`)
-      .call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickFormat((d) => (d === 'Not stated' && x.bandwidth() < 64 ? 'n/s' : d)));
-  }
-  function renderCharts() {
-    const rows = baseRows();
-    hbar($('#c-loc'), group(rows, 'location').sort((a, b) => b.total - a.total), ORDER, COLOR);
-    vbar($('#c-year'), group(rows, 'fy_latest').sort((a, b) => (a.label === 'Not stated') - (b.label === 'Not stated') || a.label.localeCompare(b.label)));
-    const types = d3.rollups(rows, (v) => v.length, (r) => r.doc_type).map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n);
-    hbar($('#c-type'), types, ['n'], () => 'var(--s2)');
-  }
 
   /* ---------- table with fillable columns ---------- */
   const rowEls = new Map();
@@ -493,7 +351,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     const cur = [...tb.children];
     if (cur.length !== wanted.length || cur.some((tr, i) => tr !== wanted[i])) tb.replaceChildren(...wanted);
   }
-  function render() { renderSummary(); renderCharts(); renderTable(); }
+  function render() { renderTable(); }
 
   async function save(no, inp) {
     const f = inp.dataset.f;
@@ -506,7 +364,7 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
       inp.classList.remove('saving'); inp.classList.add('saved');
       setTimeout(() => inp.classList.remove('saved'), 1500);
       msg.className = 'status-msg good'; msg.textContent = `Saved line ${no}.`;
-      renderSummary(); renderTable();
+      renderTable();
     } catch (e) {
       inp.classList.remove('saving'); inp.classList.add('failed');
       msg.className = 'status-msg bad'; msg.textContent = `Line ${no} wasn’t saved: ${e.message}`;
@@ -526,7 +384,6 @@ details.notes ul{color:var(--muted);font-size:12.5px;padding-left:18px}
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
-  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (!$('#app').hidden) renderCharts(); }, 150); });
   start();
 })();
 </script>
