@@ -85,6 +85,10 @@ async function gemini(parts: unknown[], wantJson: boolean, maxTokens = 16384) {
 }
 
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
+// Postgres text and jsonb cannot hold NUL characters (often found in text read from PDFs) or lone surrogates.
+const cleanText = (s: string) => s.replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+const cleanData = (v: unknown): unknown => typeof v === "string" ? cleanText(v) : Array.isArray(v) ? v.map(cleanData)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [cleanText(k), cleanData(x)])) : v;
 const KINDS = ["fs", "prior", "queries", "soa", "bench", "master", "other"];
 
 Deno.serve(async (req) => {
@@ -122,7 +126,7 @@ Deno.serve(async (req) => {
         return json({ error: `${cur.updated_by || "Someone"} changed this client year since you opened it. Reload to see their changes.`, reason: "conflict" }, 409);
       }
       const now = new Date().toISOString();
-      const row: Record<string, unknown> = { id: b.id, data: b.data, client: String(b.data.client || "").slice(0, 200), fye: String(b.data.fye || "").slice(0, 10), updated_at: now, updated_by: name };
+      const row: Record<string, unknown> = { id: b.id, data: cleanData(b.data), client: String(b.data.client || "").slice(0, 200), fye: String(b.data.fye || "").slice(0, 10), updated_at: now, updated_by: name };
       if (!cur) { row.created_by = name; row.created_by_id = who.user.id; }
       const { error } = await db.from("tpd_jobs").upsert(row);
       if (error) throw error;
@@ -142,8 +146,8 @@ Deno.serve(async (req) => {
     if (action === "file_put") {
       const f = b.file || {};
       if (!ID.test(String(f.id || "")) || !ID.test(String(f.jobId || ""))) return json({ error: "Bad file id." }, 400);
-      const row: Record<string, unknown> = { id: f.id, job_id: f.jobId, name: String(f.name || "").slice(0, 300), kind: KINDS.includes(f.kind) ? f.kind : "other", chars: Number(f.chars) || 0, scanned: !!f.scanned };
-      if (typeof f.text === "string") row.text = f.text.slice(0, 400000);
+      const row: Record<string, unknown> = { id: f.id, job_id: f.jobId, name: cleanText(String(f.name || "")).slice(0, 300), kind: KINDS.includes(f.kind) ? f.kind : "other", chars: Number(f.chars) || 0, scanned: !!f.scanned };
+      if (typeof f.text === "string") row.text = cleanText(f.text).slice(0, 400000);
       const { data: exists } = await db.from("tpd_files").select("id").eq("id", f.id).maybeSingle();
       if (!exists) { row.added_by = name; row.added_at = new Date(Number(f.addedAt) || Date.now()).toISOString(); }
       const { error } = exists ? await db.from("tpd_files").update(row).eq("id", f.id) : await db.from("tpd_files").insert(row);
