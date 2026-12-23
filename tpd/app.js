@@ -486,7 +486,8 @@ async function addFiles(list) {
     files.push(f); fileBlobs[f.id] = file; extractions[f.id] = { busy: false }; outputs();
     try {
       const t = await readText(file);
-      f.chars = t.text.length; f.scanned = !!t.scanned; f.text = t.text.slice(0, 350000);
+      const clean = t.text.replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+      f.chars = clean.length; f.scanned = !!t.scanned; f.text = clean.slice(0, 350000);
       if (db) await db.doc('files/' + f.id).set(f);
     } catch (err) { extractions[f.id] = { error: 'Could not read this file: ' + (err.message || err) }; }
     outputs();
