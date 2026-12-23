@@ -47,3 +47,32 @@ who, when) with filters and CSV download. The list downloads as CSV.
 - Tables `tp_engagements` and `tp_engagement_log` (every edit, who and when); schema in `tracker/setup.sql`.
   No client data is stored in this repository.
 - The page is a standalone file (not part of `build.py`).
+
+# TP Documentation workbench
+
+Page: `tpd/index.html` (published at `/ccttransferpricing/tpd/`). One entry per client and financial year for
+preparing Malaysian transfer pricing documentation (TP Rules 2023 / MTPG 2024):
+
+- **Overview**: audited income statement, operating profit and margin (before and after royalty) reconciled to PBT,
+  documentation threshold (full / minimum CTPD / not required, MTPG paras 1.5, 1.7, 1.8, 11.12), open items.
+- **Sources**: PDFs (scanned ones sent to the AI as page images), Word and Excel files are read in the browser; the text
+  is kept in Supabase and Google Gemini extracts the FS figures, client query replies, loan statement rates or
+  benchmark data for staff to check and apply.
+- **Transactions**: controlled transaction schedule (with an "In FS" flag) and financial assistance movements with a
+  b/f + additions − repayments = c/f check.
+- **Tests**: group benchmark sets (37.5th–62.5th percentile with PERCENTILE.INC, mid-point median, optional OM→FCMU
+  conversion), royalty, management fee mark-up, intercompany loan interest vs Bank Negara ALR.
+- **Benchmarking**: local comparables, arm's length range, tested party position and indicative adjustment to median.
+- **Review**: AI review of a drafted section against the client year's facts.
+- **Word draft**: AI-drafted narrative (from the prior-year TPD and group template uploaded in Sources) and a Word
+  report built in the browser (docx), with placeholders highlighted.
+
+- Same sign-in as the other pages (CCTaxLab session). Access: approved staff who can see the TP Documentation
+  application in CCTaxLab (Admin → Visibility; its link must contain `ccttransferpricing/tpd`, override with the
+  `TPD_PORTAL_URL_MATCH` secret), plus admins. Client years are shared by everyone with access.
+- Edge Function `tpd-api` (verify_jwt off; checks the CCTaxLab token itself): `me`, `list`, `save` (refuses to
+  overwrite another person's newer save), `delete`, `files`, `file_put`, `file_text`, `file_delete`, `ai` (Gemini,
+  same `GEMINI_API_KEY` / `GEMINI_MODEL` secrets as `tnmm-api`).
+- Tables `tpd_jobs` and `tpd_files`; schema in `tpd/setup.sql`. No client data is stored in this repository.
+- Standalone folder (not part of `build.py`). `calc.js` holds the calculations, `docgen.js` the Word layout;
+  pdf.js, mammoth and docx are kept in `tpd/vendor/`, SheetJS loads from cdnjs.
