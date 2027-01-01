@@ -54,7 +54,7 @@ Page: `tpd/index.html` (published at `/ccttransferpricing/tpd/`). One entry per 
 Malaysian transfer pricing documentation. It follows the skill in `skills/tpd-preparation`.
 
 - **Overview**: client details, results, and issues the figures show by themselves (late completion, totals that do not agree, stale comparables).
-- **Documents**: drop a zip, a folder or files. They are unzipped in the browser, identified and read by Gemini, and staff tick what to use. Only the
+- **Documents**: drop a zip, a folder or files. They are unzipped in the browser, identified and read by Gemini, and staff tick what to use. Files of any length are read in full, in parts of about 20 pages. Only the
   list of files and what was read are saved, never the files. Without the Gemini key, types are guessed from file names.
 - **Checklist**: documents and steps from the skill, and open points with client questions to copy.
 - **Accounts, Transactions**: figures, controlled transactions, financial assistance, customers and suppliers, and the threshold in paras 1.5, 1.7 and 11.12.
