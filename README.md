@@ -47,3 +47,27 @@ who, when) with filters and CSV download. The list downloads as CSV.
 - Tables `tp_engagements` and `tp_engagement_log` (every edit, who and when); schema in `tracker/setup.sql`.
   No client data is stored in this repository.
 - The page is a standalone file (not part of `build.py`).
+
+# TPD Preparation
+
+Page: `tpd/index.html` (published at `/ccttransferpricing/tpd/`). One entry per client and financial year for preparing
+Malaysian transfer pricing documentation. It follows the skill in `skills/tpd-preparation`.
+
+- **Overview**: client details, results, and issues the figures show by themselves (late completion, totals that do not agree, stale comparables).
+- **Checklist**: documents and steps from the skill, and open points with client questions to copy.
+- **Accounts, Transactions**: figures, controlled transactions, financial assistance, customers and suppliers, and the threshold in paras 1.5, 1.7 and 11.12.
+- **Tests**: tested party, 37.5th to 62.5th percentile range with mid-point median, rent per sq ft, loan interest.
+- **Report**: text for each section, the Word draft in the house format, and internal Excel workpapers with live formulas.
+- The industry analysis is not written by the app. It needs research with sources, so it is pasted in.
+
+How it works:
+
+- Same sign-in as the other pages (CCTaxLab session). Access: approved staff who can see an application in CCTaxLab whose
+  link contains `ccttransferpricing/tpd` (override with the `TPD_PORTAL_URL_MATCH` secret), plus admins. Cases are shared by everyone with access.
+- Edge Function `tpd-prep-api` (verify_jwt off; it checks the CCTaxLab token itself): `me`, `list`, `get`, `save` (refuses to
+  overwrite a newer version), `archive`, `read` and `draft` (Google Gemini).
+- Gemini uses its own secret, `TPD_GEMINI_API_KEY`, and never falls back to the TNMM key. Optional `TPD_GEMINI_MODEL`.
+  Files sent for reading are not stored. Staff tick each figure before it is used.
+- Tables `tpd_cases` and `tpd_case_log`; schema in `tpd/setup.sql`. No client data is stored in this repository.
+- `calc.js` holds the calculations (tests: `node tpd/tests/calc.test.js`), `docgen.js` the Word layout, `workpapers.js` the Excel file,
+  `report-index.js` the Section 3 list. Libraries are in `tpd/vendor/`; ExcelJS loads from cdnjs. Not part of `build.py`.

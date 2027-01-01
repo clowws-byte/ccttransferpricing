@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TPD Preparation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+  window.TPD_CONFIG = {
+    // CCTaxLab portal: staff sign in there; same address (clowws-byte.github.io), so the sign-in is shared
+    portalUrl: 'https://clowws-byte.github.io/cctaxlab/',
+    tnmmUrl: 'https://clowws-byte.github.io/ccttransferpricing/',
+    cctUrl: 'https://orszbsqshrzhjgtlihzc.supabase.co',
+    cctKey: 'sb_publishable_by4wqCu53U9son8u0kp1qA_Uij0ysHW',
+    // Transfer Pricing project
+    apiUrl: 'https://fqxxrqjrbhrifybzxvly.supabase.co/functions/v1/tpd-prep-api',
+    apiKey: 'sb_publishable_seZcZb_POYUZWVl_2J7EtA_zsutTEn0'
+  };
+</script>
+<style>
+:root{
+  --navy:#101a33; --ink:#1b2236; --muted:#626677; --gold:#c5a253; --gold-2:#e3cb8f; --gold-d:#9a7a2e;
+  --bg:#faf8f3; --surface:#fff; --surface-2:#f7f3ea; --line:#e2d9c4; --line-2:#efe9db;
+  --good:#1d7a4f; --good-bg:#e4f3eb; --warn:#855800; --warn-bg:#fdf1d3; --bad:#b2283f; --bad-bg:#fbe5e8;
+  --display:"Cormorant Garamond","Times New Roman",serif; --body:"Manrope",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ink:#ece8de; --muted:#aeaaa0; --bg:#0d1324; --surface:#141c33; --surface-2:#1a2340; --line:#2c3657; --line-2:#222b48;
+  --good:#6fd6a2; --good-bg:#12332a; --warn:#e8c26a; --warn-bg:#352b12; --bad:#ff9aaa; --bad-bg:#3d1620; --gold-d:#d9b866; color-scheme:dark;}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.55 var(--body)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2{font-family:var(--display);font-weight:600;margin:0}
+h1{font-size:32px;line-height:1.15;overflow-wrap:anywhere} h2{font-size:24px;line-height:1.2}
+h3{font-size:14px;margin:0;font-weight:800}
+p{margin:0;max-width:78ch}
+.muted{color:var(--muted);font-size:13px}
+.top{background:var(--navy);color:#f3ecd9;display:flex;align-items:center;gap:12px;padding:12px 24px;flex-wrap:wrap;border-bottom:2px solid var(--gold)}
+.top b{font-family:var(--display);font-size:26px;font-weight:600;color:#fff;margin-right:auto}
+.top b em{font-style:normal;color:var(--gold-2)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;text-decoration:none;color:inherit;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--gold)} .btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#1d1505}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+.btn.x{border-color:transparent;background:transparent;color:var(--muted);padding:4px 8px}
+.btn.x:hover{color:var(--bad)}
+.top .btn{background:transparent;color:#f3ecd9;border-color:rgba(227,203,143,.45)}
+.wrap{max-width:1320px;margin:0 auto;padding:20px 24px 60px;display:flex;flex-direction:column;gap:18px}
+.box{max-width:460px;margin:60px auto;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:32px;display:flex;flex-direction:column;gap:14px;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row.end{align-items:flex-end}
+.grow{flex:1}
+.sec{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;padding:9px 14px;cursor:pointer;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--gold)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0}
+label.f.wide{grid-column:1/-1}
+input,select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 9px;width:100%;color:var(--ink);font-weight:400;font-size:13.5px}
+textarea{min-height:110px;resize:vertical;line-height:1.55}
+input[type=checkbox]{width:auto} input[type=file]{padding:5px}
+input.n{text-align:right;font-variant-numeric:tabular-nums}
+input.badnum{border-color:var(--bad);background:var(--bad-bg)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;background:var(--surface-2);padding:7px 9px;white-space:nowrap;font-weight:700;border-bottom:1px solid var(--line)}
+td{padding:5px 7px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+tr:last-child>td{border-bottom:0}
+.r{text-align:right;font-variant-numeric:tabular-nums}
+.tot td{font-weight:800;border-top:1px solid var(--line)}
+td.calc{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.list tbody tr{cursor:pointer} .list tbody tr:hover{background:var(--surface-2)}
+.linkish{border:0;background:none;padding:0;font-weight:800;text-align:left;cursor:pointer}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;background:var(--surface-2);color:var(--muted)}
+.pill.good{background:var(--good-bg);color:var(--good)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.facts{display:flex;flex-wrap:wrap;gap:10px 36px}
+.facts div{display:flex;flex-direction:column} .facts span{font-size:12.5px;color:var(--muted);font-weight:600} .facts b{font-size:19px;font-variant-numeric:tabular-nums}
+.al{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.al li{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:8px;background:var(--warn-bg)}
+.al li.high{background:var(--bad-bg)} .al li span{flex:1}
+.msg{min-height:1.4em;font-size:13px;font-weight:600} .msg.bad{color:var(--bad)} .msg.good{color:var(--good)} .msg.warn{color:var(--warn)}
+details>summary{cursor:pointer;font-weight:700}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:22px;max-width:min(920px,94vw);width:100%;max-height:88vh;overflow:auto}
+dialog::backdrop{background:rgba(10,15,30,.55)}
+dialog form{display:flex;flex-direction:column;gap:14px}
+@media (max-width:640px){.wrap,.top{padding-left:14px;padding-right:14px}.sec{padding:14px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <b>TPD <em>Preparation</em></b>
+  <span id="who" hidden></span>
+  <a class="btn sm" id="tnmmlink">TNMM Calculator</a>
+  <a class="btn sm" id="portallink">CCTaxLab</a>
+</header>
+<div id="auth"><p class="muted" style="margin:60px auto;text-align:center">Loading…</p></div>
+<main class="wrap" id="app" hidden></main>
+<dialog id="dlg"></dialog>
+<script src="calc.js"></script>
+<script src="report-index.js"></script>
+<script src="docgen.js"></script>
+<script src="workpapers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

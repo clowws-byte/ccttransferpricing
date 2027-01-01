@@ -1,0 +1,22 @@
+// Run: node tpd/tests/calc.test.js
+const A=require('assert');require('../calc.js');const T=globalThis.TPD;const near=(a,b)=>A(Math.abs(a-b)<1e-9,a+' vs '+b);
+let r=T.range([1,2,3,4,5,6,7,8]);near(r.lo,3.625);near(r.up,5.375);near(r.med,4.5);
+r=T.range([.02,.05,.1]);near(r.lo,.0425);near(r.up,.0625);
+const fs={revenue:'50,000,000',cos:40e6,distribution:2e6,admin:5e6,otherExp:5e5,exclExp:2e5,otherOpInc:1e5,exclInc:3e5,finCost:4e5,pbt:'2,500,000'};
+let p=T.pli(fs);near(p.cost,47.3e6);near(p.op,2.8e6);near(p.pbtCalc,2.5e6);near(p.diff,0);near(p.ncp,2.8/47.3);
+A.equal(T.num('(1,234)'),-1234);A.equal(T.num('RM 5'),5);A.equal(T.num('abc'),null);
+A.equal(T.fyeGap('2025-06-30','2025-12-31'),6);A.equal(T.fyeGap('2024-12-31','2025-12-31'),12);
+A.equal(T.dueDate('2025-12-31'),'2026-07-31');A.equal(T.dueDate('2025-06-30'),'2026-01-31');A.equal(T.dueDate('2025-07-31'),'2026-02-28');
+const th=(rev,tx,fa,ex)=>T.threshold({gross:rev,tx,fa,ex15:ex}).level;
+A.equal(th(30e6,[{amt:12e6,cb:'cross'}]),'minimum');A.equal(th(30e6+1,[{amt:10e6,cb:'cross'}]),'full');A.equal(th(90e6,[{amt:20e6,cb:'dom'}]),'minimum');
+A.equal(th(5e6,[],[{cf:50e6}]),'minimum');A.equal(th(5e6,[],[{cf:50e6+1}]),'full');A.equal(th(5e6,[{amt:1e6,cb:'cross'}]),'exempt');A.equal(th(5e6,[{amt:1e6,cb:'cross'}],[{cf:1}]),'minimum');A.equal(th(5e6,[{amt:3e6}],[],'yes'),'exempt');
+const comp=(n,m,x={})=>({name:n,fye:'2025-12-31',rev:100*(1+m),cost:100,rps:0,rpp:0,fn:'yes',use:'yes',...x});
+let b=T.benchmark({pli:'ncp',fye:'2025-12-31',fs:{cur:fs},comps:[comp('A',.07),comp('B',.08),comp('C',.09),comp('D',.5,{use:'no'})]});
+A.equal(b.pos,'below');near(b.r.med,.08);near(b.adj,47.3e6*.08-2.8e6);A.equal(b.acc.length,3);
+b=T.benchmark({pli:'om',fye:'2025-12-31',fs:{cur:fs},comps:[comp('A',.07)]});near(b.r.med,.07/1.07);
+let q=T.rent({dir:'paid',rent:10000,area:1000,list:[{rent:6000,area:1000},{rent:7000,area:1000},{rent:8000,area:1000}]});A.equal(q.pos,'above');near(q.effect,3*1000*12);
+A.equal(T.rent({dir:'received',rent:10000,area:1000,list:[{rent:6000,area:1000}]}).against,false);
+A.equal(T.loan({dir:'received',rows:[{rate:3,alr:5},{rate:6,alr:5}]}).against.length,1);A.equal(T.loan({dir:'paid',rows:[{rate:3,alr:5}]}).against.length,0);
+A.equal(T.faDiff({bf:10,add:5,rep:3,wo:2,cf:10}),0);
+const al=T.alerts({fye:'2025-12-31',fs:{cur:fs},comps:[comp('A',.07,{fye:'2024-12-31'})],tx:[],fa:[]},'2027-01-01');A(al.some(a=>/contemporaneous/.test(a.t)));A(al.some(a=>/provisional/.test(a.t)));
+console.log('calculation tests passed');
