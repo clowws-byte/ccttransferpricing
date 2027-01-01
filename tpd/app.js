@@ -8,7 +8,8 @@
   const dmy = (s) => s ? new Date(s.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
   $('#tnmmlink').href = cfg.tnmmUrl; $('#portallink').href = cfg.portalUrl;
 
-  const S = { sb: null, ai: false, cases: [], cur: null, d: null, tab: 'overview', dirty: false, busy: false, q: '', arch: false };
+  const S = { sb: null, ai: false, cases: [], cur: null, d: null, tab: 'overview', dirty: false, busy: false, q: '', arch: false, reading: null };
+  const FILES = new Map(); // files chosen in this visit, by document id. They stay in this browser and are not stored.
 
   /* ---------- lists ---------- */
   const FS = [['revenue', 'Revenue'], ['cos', 'Cost of sales'], ['distribution', 'Selling and distribution expenses'], ['admin', 'Administrative expenses'], ['otherExp', 'Other operating expenses'],
@@ -34,8 +35,14 @@
     ['functions', 'Functions performed', '7.2'], ['assets', 'Assets employed', '7.3'], ['risks', 'Risks assumed', '7.4'], ['associates', 'Associated persons: functions, assets and risks', '7.6'], ['performance', 'Financial performance', '8.2'], ['improve', 'Areas for improvement', '8.4'], ['methods', 'Why the other methods were rejected', '9.4']];
   const TXTYPES = ['Sales', 'Purchases', 'Management fee', 'Royalty', 'Rental', 'Interest', 'Commission', 'Services', 'Fixed assets', 'Other'];
   const REJ = [['r1', 'Non-comparable activities'], ['r2', 'Insufficient financial data'], ['r3', 'Turnover less than RM1,000,000 and loss-making'], ['r4', 'Significant related party transactions'], ['r5', 'Other reasons: ceased operation and dormant']];
-  const TABS = [['overview', 'Overview'], ['checklist', 'Checklist'], ['accounts', 'Accounts'], ['transactions', 'Transactions'], ['tests', 'Tests'], ['report', 'Report']];
-  const blank = () => ({ client: '', fye: '', status: 'In progress', pli: 'ncp', fs: { cur: {}, prev: {} }, sof: { cur: {}, prev: {} }, check: {}, points: [], tx: [], fa: [], customers: [], suppliers: [], comps: [], rents: [], loans: [], search: {}, text: {}, notes: {} });
+  const TABS = [['overview', 'Overview'], ['documents', 'Documents'], ['checklist', 'Checklist'], ['accounts', 'Accounts'], ['transactions', 'Transactions'], ['tests', 'Tests'], ['report', 'Report']];
+  /* Document types: label, what is read from it, and the checklist line it answers */
+  const DOC = {
+    fs: ['Audited accounts, this year', ['accounts', 'transactions'], 'd2'], fsold: ['Audited accounts, earlier year', [], ''], comp: ['Accounts of a comparable company', ['comparable'], ''], prior: ['Prior-year TP report', ['prior'], 'd1'],
+    replies: ['Client’s query replies', ['facts', 'transactions'], 'd6'], rpt: ['Related party transaction listing', ['transactions'], 'd7'], parties: ['Customer or supplier listing', ['parties'], 'd8'], tenancy: ['Tenancy agreement', ['rent'], 'd9'], loan: ['Loan or guarantee', ['loan', 'transactions'], 'd9'],
+    agreement: ['Other agreement', ['facts'], 'd9'], tax: ['Tax computation or return', ['facts'], 'd3'], mgmt: ['Management accounts', [], 'd4'], profile: ['Annual return or company profile', ['facts'], 'd5'], chart: ['Group or organisation chart', ['facts'], 'd10'], rules: ['TP rules or guidelines', [], 'd11'], other: ['Other', [], ''],
+  };
+  const blank = () => ({ client: '', fye: '', status: 'In progress', pli: 'ncp', fs: { cur: {}, prev: {} }, sof: { cur: {}, prev: {} }, check: {}, docs: [], points: [], tx: [], fa: [], customers: [], suppliers: [], comps: [], rents: [], loans: [], search: {}, text: {}, notes: {} });
   const shape = (d) => { const b = blank(); for (const k of Object.keys(b)) { const v = d[k]; if (v === undefined || v === null || Array.isArray(v) !== Array.isArray(b[k]) || typeof v !== typeof b[k]) d[k] = b[k]; } for (const k of ['fs', 'sof']) { d[k].cur ||= {}; d[k].prev ||= {}; } return d; };
 
   /* ---------- data by path, for example fs.cur.revenue or tx.0.amt ---------- */
@@ -65,6 +72,9 @@
     overview: () => sec('Client and year', '', `<div class="grid">${f('client', 'Client name')}${f('regNo', 'Company number')}${f('taxNo', 'Tax file number')}${f('fye', 'Financial year end', { type: 'date' })}${f('due', 'Tax return due date', { type: 'date' })}${f('groupName', 'Group name')}${f('activity', 'Principal activity', { ph: 'For example, manufacture of tyres' })}${f('character', 'Characterisation', { ph: 'For example, full-fledged manufacturer' })}${f('status', 'Status', { opts: ['In progress', 'Draft sent', 'Final sent'], req: 1 })}</div><p class="muted" data-c="due"></p>`)
       + sec('Results', '', '<div data-c="results"></div>')
       + sec('Issues found in the figures', 'For the firm only. These go into the workpapers, not into the report.', '<div data-c="alerts"></div>'),
+    documents: () => sec('Add what the client sent', 'Drop a zip file, a folder or several files. The app works out what each one is.', `<div class="grid">${f('client', 'Client name, or leave empty to take it from the files')}${f('fye', 'Financial year end, or leave empty', { type: 'date' })}</div>
+      <div id="drop"><b>Drop files here</b><div class="row" style="justify-content:center"><label class="btn primary">Choose files or a zip<input type="file" id="pick" multiple accept=".zip,.pdf,.docx,.xlsx,.pptx,.csv,.txt,.eml,.jpg,.jpeg,.png" hidden></label><label class="btn">Choose a folder<input type="file" id="pickdir" webkitdirectory hidden></label></div><span class="muted">PDF, Word, Excel, PowerPoint, CSV, email (.eml) and pictures. Save old .doc and .xls files as .docx and .xlsx first.</span></div>
+      <p class="muted">${S.ai ? 'The files are sent to Google Gemini to be identified and read. They are not stored in this app, so keep your own copies.' : 'Google Gemini is not switched on yet, so files are identified by their names only and no figures can be read. An admin needs to add TPD_GEMINI_API_KEY in Supabase.'}</p><p class="msg" id="docmsg" role="status"></p>`) + '<section class="sec" id="docs"></section>',
     checklist: () => CHECK.map(([h, items], i) => sec(h, '', `<div class="scroll"><table style="min-width:640px"><tbody>${items.map(([k, l]) => `<tr><td>${esc(l)}</td><td style="width:150px">${inp(`check.${k}.s`, { opts: ['Done', 'Waiting', 'Not applicable'], label: l })}</td><td style="width:34%">${inp(`check.${k}.n`, { ph: 'Note', label: 'Note: ' + l })}</td></tr>`).join('')}</tbody></table></div>`, i ? '' : '<span class="pill" data-c="done"></span>')).join('')
       + sec('Open points', 'Questions for the client and matters for the partner. Internal points stay out of the report.', rows('points', [['t', 'Point', {}, 360], ['who', 'For', { opts: ['Client', 'Partner', 'Preparer'] }, 120], ['pri', 'Priority', { opts: ['High', 'Normal'] }, 110], ['s', 'Status', { opts: ['Open', 'Closed'] }, 110], ['ans', 'Answer', {}, 260]], { add: 'Add a point', empty: 'No open points.' }) , '<button type="button" class="btn" data-act="copyq">Copy client questions</button>'),
     accounts: () => {
@@ -150,13 +160,14 @@
     }
     app.innerHTML = `<div class="bar"><button type="button" class="btn" data-act="back">All clients</button><h1 class="grow" id="title"></h1><span class="msg" id="msg" role="status"></span><button type="button" class="btn primary" data-act="save" id="save">Save</button></div>
       <div class="tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>${VIEW[S.tab]()}`;
+    if (S.tab === 'documents') docList();
     title(); calc(); mark();
   }
   const title = () => { const t = $('#title'); if (t) t.textContent = S.d.client ? `${S.d.client}${S.d.fye ? ', FYE ' + S.d.fye.slice(0, 4) : ''}` : 'New client year'; };
   const say = (t, c = '') => { const m = $('#msg'); if (m) { m.textContent = t; m.className = 'msg ' + c; } };
   const mark = () => { const b = $('#save'); if (b) b.disabled = !S.dirty || S.busy; };
   const touch = () => { S.dirty = true; say('Not saved yet', 'warn'); mark(); };
-  const leave = () => !S.dirty || confirm('You have changes that are not saved. Leave without saving?');
+  const leave = () => S.reading ? confirm('Files are still being read. Leave and stop reading?') : !S.dirty || confirm('You have changes that are not saved. Leave without saving?');
 
   async function save() {
     if (S.busy) return false;
@@ -200,25 +211,30 @@
     }
     return [...out].sort((a, b) => a - b);
   }
-  async function prepare(file, pages, tell) {
+  async function openPdf(file) { await script('vendor/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; return pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise; }
+  const pageText = async (doc, n) => (await (await doc.getPage(n)).getTextContent()).items.map((x) => x.str + (x.hasEOL ? '\n' : ' ')).join('').trim();
+  async function picture(file, max) { const b = await createImageBitmap(file), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.8).split(',')[1]; }
+  async function prepare(file, pages, tell, kind) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (ext === 'pdf') {
       if (!pages.trim() && file.size < 11e6) return { pdf: await b64(file) };
-      await script('vendor/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
-      const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
-      const L = pages.trim() ? pageList(pages, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1);
+      const doc = await openPdf(file);
+      let L = pages.trim() ? pageList(pages, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1), part = '';
       if (!L.length) throw new Error(`This file has ${doc.numPages} pages. Choose pages inside that range.`);
-      if (L.length > 40) throw new Error(`This file is large (${doc.numPages} pages). Enter up to 40 pages, such as the statements and the related party notes.`);
+      const T0 = []; for (const n of L) { tell(`Opening page ${n}…`); T0.push(await pageText(doc, n)); }
+      if (T0.filter((t) => t.length > 80).length > L.length * 0.8) return { text: L.map((n, i) => `=== PAGE ${n} ===\n${T0[i]}`).join('\n') };
+      if (L.length > 40) { if (pages.trim()) throw new Error('Choose up to 40 pages at a time.'); L = kind === 'transactions' ? L.slice(-40) : L.slice(0, 40); part = `Only pages ${L[0]} to ${L[39]} of ${doc.numPages} were read, because this is a long scan. Use the “Read from” button on the other tabs to choose the rest.`; }
       const out = []; let size = 0;
       for (const n of L) {
         tell(`Preparing page ${n}…`);
-        const p = await doc.getPage(n), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1500 / Math.max(v0.width, v0.height) });
+        const p = await doc.getPage(n), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (L.length > 20 ? 1350 : 1500) / Math.max(v0.width, v0.height) });
         const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
         await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-        const data = c.toDataURL('image/jpeg', 0.75).split(',')[1]; size += data.length; out.push({ page: n, data });
-        if (size > 18e6) throw new Error('Those pages are too large to send together. Choose fewer pages.');
+        const data = c.toDataURL('image/jpeg', L.length > 20 ? 0.65 : 0.75).split(',')[1]; size += data.length;
+        if (size > 17e6) { part = `Only pages ${L[0]} to ${out.at(-1)?.page ?? L[0]} of ${doc.numPages} were read, because the scan is very large. Use the “Read from” button on the other tabs to choose the rest.`; break; }
+        out.push({ page: n, data });
       }
-      return { pages: out };
+      return { pages: out, part };
     }
     if (ext === 'docx') { await script('vendor/mammoth.browser.min.js'); return { text: (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value }; }
     if (ext === 'xlsx') {
@@ -226,8 +242,13 @@
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
       return { text: wb.worksheets.map((w) => { const L = [`Sheet: ${w.name}`]; w.eachRow((r) => { const c = []; r.eachCell({ includeEmpty: true }, (x) => c.push(x.text)); L.push(c.join('\t')); }); return L.join('\n'); }).join('\n\n') };
     }
-    if (ext === 'csv' || ext === 'txt') return { text: await file.text() };
-    throw new Error('Use a PDF, Word (.docx), Excel (.xlsx) or CSV file.');
+    if (ext === 'pptx') {
+      await script('vendor/fflate.js'); const z = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (x) => /^ppt\/slides\/slide\d+\.xml$/.test(x.name) && x.originalSize < 2e7 }), no = (x) => +/(\d+)\.xml$/.exec(x)[1];
+      return { text: Object.keys(z).sort((a, b) => no(a) - no(b)).map((k) => `=== PAGE ${no(k)} ===\n` + [...new DOMParser().parseFromString(fflate.strFromU8(z[k]), 'text/xml').getElementsByTagName('a:t')].map((x) => x.textContent).join('\n')).join('\n') };
+    }
+    if (['jpg', 'jpeg', 'png'].includes(ext)) return { pages: [{ page: 1, data: await picture(file, 2000) }] };
+    if (['csv', 'txt', 'eml'].includes(ext)) return { text: await file.text() };
+    throw new Error('This file type cannot be read. Save it as PDF, .docx or .xlsx and add it again.');
   }
   const dlg = $('#dlg');
   const KIND = { accounts: 'Read the audited accounts', transactions: 'Read related party transactions', comparable: 'Read a comparable company’s accounts' };
@@ -241,35 +262,150 @@
       ev.preventDefault();
       const m = $('#rmsg'), tell = (t, c = '') => { m.textContent = t; m.className = 'msg ' + c; }, go = $('#rgo'), file = $('#rfile').files[0], id = S.cur.id;
       go.disabled = true;
-      try { tell('Opening the file…'); const body = await prepare(file, $('#rpages').value, tell); tell('Reading. This can take up to two minutes.'); const { result } = await api('read', { id, kind, ...body }); if (dlg.open && m.isConnected && S.cur?.id === id) review(kind, result, file.name); }
+      try { tell('Opening the file…'); const body = await prepare(file, $('#rpages').value, tell, kind); tell('Reading. This can take up to two minutes.'); const { part, ...sent } = body, { result } = await api('read', { id, kind, ...sent }); if (part) result.questions = [part, ...(Array.isArray(result.questions) ? result.questions : [])]; if (dlg.open && m.isConnected && S.cur?.id === id) review([{ k: kind, r: result }], file.name); }
       catch (e) { tell(/password/i.test(e.name + e.message) ? 'This PDF has a password. Remove it and try again.' : e.message, 'bad'); go.disabled = false; }
     };
   }
-  /* Nothing is written into the case until staff tick it here. */
-  function review(kind, r, file) {
+  /* Turns what was read into lines to tick. Nothing is written into the case until staff tick it. */
+  const same = (a, b) => { const k = (x) => String(x || '').toLowerCase().replace(/\b(sdn|bhd|berhad|sendirian|ltd|limited|pte|pt|co|company)\b/g, '').replace(/[^\p{L}\d]/gu, ''); return !!k(a) && k(a) === k(b); };
+  function lines(kind, r, file) {
     const P = [], name = (L, k) => (L.find((x) => x[0] === k) || [])[1], src = (x) => `${file}${x.page ? `, page ${x.page}` : ''}`, arr = (x) => Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') : [];
-    const str = (v) => v === null || v === undefined ? '' : String(v), amt = (v) => { const n = T.num(v); return n === null ? '' : String(n); }, one = (v, ok) => ok.includes(v) ? v : '';
-    const day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+    const str = (v) => v === null || v === undefined || typeof v === 'object' ? '' : String(v), amt = (v) => { const n = T.num(v); return n === null ? '' : String(n); }, one = (v, ok) => ok.includes(v) ? v : '', day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+    /* d: already entered, so it is not ticked by "Tick all" */
+    const put = (o) => P.push({ now: '', s: file, ...o });
+    const detail = (o) => { for (const [k, l] of [['client', 'Client name'], ['regNo', 'Company number'], ['taxNo', 'Tax file number'], ['fye', 'Financial year end'], ['groupName', 'Group name'], ['activity', 'Principal activity'], ['headcount', 'Number of employees']]) { const v = k === 'fye' ? day(o?.[k]) : str(o?.[k]), now = str(S.d[k]); if (v && !same(v, now)) put({ l, v, now, d: !!now, go: () => set(k, v) }); } };
     if (kind === 'accounts') {
-      for (const [k, l, v] of [['client', 'Client name', str(r.client)], ['regNo', 'Company number', str(r.regNo)], ['fye', 'Financial year end', day(r.fye)]]) if (v && !S.d[k]) P.push({ l, v, now: '', s: file, go: () => set(k, v) });
-      for (const [g, L] of [['fs', FS], ['sof', SOF]]) for (const x of arr(r[g])) { const l = name(L, x.key); if (!l) continue; for (const [y, w] of [['cur', 'this year'], ['prev', 'last year']]) { const v = amt(x[y]); if (v !== '') P.push({ l: `${l}, ${w}`, v: T.rm(+v), now: T.rm(T.num(S.d[g][y][x.key])), s: src(x), n: x.note, go: () => set(`${g}.${y}.${x.key}`, v) }); } }
+      detail({ client: r.client, regNo: r.regNo, fye: r.fye });
+      for (const [g, L] of [['fs', FS], ['sof', SOF]]) for (const x of arr(r[g])) { const l = name(L, x.key); if (!l) continue; for (const [y, w] of [['cur', 'this year'], ['prev', 'last year']]) { const v = amt(x[y]), now = T.num(S.d[g][y][x.key]); if (v !== '' && +v !== now) put({ l: `${l}, ${w}`, v: T.rm(+v), now: now === null ? '' : T.rm(now), d: now !== null, s: src(x), n: str(x.note), go: () => set(`${g}.${y}.${x.key}`, v) }); } }
     } else if (kind === 'transactions') {
-      for (const x of arr(r.tx)) P.push({ l: `${one(x.type, TXTYPES) || 'Other'}: ${str(x.party) || 'party not named'}${x.country ? ', ' + x.country : ''}`, v: T.rm(T.num(x.amt)), s: src(x), n: x.note, go: () => S.d.tx.push({ type: one(x.type, TXTYPES) || 'Other', dir: one(x.dir, ['received', 'paid']), party: str(x.party), country: str(x.country), cb: one(x.cb, ['domestic', 'cross']), amt: amt(x.amt), note: src(x) }) });
-      for (const x of arr(r.fa)) P.push({ l: `${one(x.nature, ['Loan', 'Advance', 'Guarantee', 'Other']) || 'Other'}: ${str(x.party) || 'party not named'}`, v: T.rm(T.num(x.cf)), s: src(x), n: x.note, go: () => S.d.fa.push({ party: str(x.party), nature: one(x.nature, ['Loan', 'Advance', 'Guarantee', 'Other']) || 'Other', dir: one(x.dir, ['given', 'received']), ...Object.fromEntries(['bf', 'add', 'rep', 'wo', 'cf'].map((k) => [k, amt(x[k])])) }) });
-    } else {
+      for (const x of arr(r.tx)) { const type = one(x.type, TXTYPES) || 'Other', had = S.d.tx.find((t) => t.type === type && same(t.party, x.party)); put({ l: `${type}: ${str(x.party) || 'party not named'}${x.country ? ', ' + str(x.country) : ''}`, v: T.rm(T.num(x.amt)), now: had ? T.rm(T.num(had.amt)) : '', d: had && T.num(had.amt) !== null, s: src(x), n: str(x.note), go: () => { const v = { type, dir: one(x.dir, ['received', 'paid']), party: str(x.party), country: str(x.country), cb: one(x.cb, ['domestic', 'cross']), amt: amt(x.amt), note: src(x) }; if (had) for (const k of Object.keys(v)) { if (v[k]) had[k] = v[k]; } else S.d.tx.push(v); } }); }
+      for (const x of arr(r.fa)) { const nature = one(x.nature, ['Loan', 'Advance', 'Guarantee', 'Other']) || 'Other', had = S.d.fa.find((t) => t.nature === nature && same(t.party, x.party)); put({ l: `${nature}: ${str(x.party) || 'party not named'}`, v: T.rm(T.num(x.cf)), now: had ? T.rm(T.faClose(had)) : '', d: had && T.num(had.cf) !== null, s: src(x), n: str(x.note), go: () => { const v = { party: str(x.party), nature, dir: one(x.dir, ['given', 'received']), ...Object.fromEntries(['bf', 'add', 'rep', 'wo', 'cf'].map((k) => [k, amt(x[k])])) }; if (had) for (const k of Object.keys(v)) { if (v[k]) had[k] = v[k]; } else S.d.fa.push(v); } }); }
+    } else if (kind === 'comparable') {
       const share = (a, b) => { const x = T.num(a), y = T.num(b); return x === null || !y ? '' : (x / y * 100).toFixed(2); };
-      const c = { name: str(r.name), activity: str(r.activity), fye: day(r.fye), rev: amt(r.rev), ooi: amt(r.ooi), cost: amt(r.cost), excl: amt(r.excl), rps: share(r.rpSales, r.rev), rpp: share(r.rpPurchases, r.cos) };
-      P.push({ l: `${c.name || 'Company'}, year end ${c.fye ? dmy(c.fye) : 'not found'}`, v: `Turnover ${T.rm(T.num(c.rev))}; total costs ${T.rm(T.num(c.cost))}`, s: src(r), n: `${str(r.note)} Related sales ${c.rps || '–'}%, related purchases ${c.rpp || '–'}% of cost of sales.`, go: () => S.d.comps.push(c) });
+      const c = { name: str(r.name), activity: str(r.activity), fye: day(r.fye), rev: amt(r.rev), ooi: amt(r.ooi), cost: amt(r.cost), excl: amt(r.excl), rps: share(r.rpSales, r.rev), rpp: share(r.rpPurchases, r.cos) }, had = S.d.comps.find((x) => same(x.name, c.name));
+      put({ l: `${c.name || 'Company'}, year end ${c.fye ? dmy(c.fye) : 'not found'}`, v: `Turnover ${T.rm(T.num(c.rev))}; total costs ${T.rm(T.num(c.cost))}`, now: had ? T.rm(T.num(had.rev)) : '', d: had && T.num(had.rev) !== null, s: src(r), n: `${str(r.note)} Related sales ${c.rps || '–'}%, related purchases ${c.rpp || '–'}% of cost of sales.`, go: () => { if (had) Object.assign(had, c); else S.d.comps.push(c); } });
+    } else if (kind === 'parties') {
+      for (const k of ['customers', 'suppliers']) for (const x of arr(r[k])) { const had = S.d[k].find((t) => same(t.name, x.name)); put({ l: `${k === 'customers' ? 'Customer' : 'Supplier'}: ${str(x.name)}${x.country ? ', ' + str(x.country) : ''}`, v: T.rm(T.num(x.amt)), now: had ? T.rm(T.num(had.amt)) : '', d: had && T.num(had.amt) !== null, s: src(x), go: () => { const v = { name: str(x.name), country: str(x.country), rel: one(x.rel, ['yes', 'no']), amt: amt(x.amt) }; if (had) for (const q of Object.keys(v)) { if (v[q]) had[q] = v[q]; } else S.d[k].push(v); } }); }
+    } else if (kind === 'rent') {
+      for (const x of arr(r.rents)) { const had = S.d.rents.find((t) => same(t.place, x.place)), v = { place: str(x.place), landlord: str(x.landlord), tenant: str(x.tenant), date: day(x.date), period: str(x.period), purpose: str(x.purpose), area: amt(x.area), rent: amt(x.rent), dir: same(x.tenant, S.d.client) ? 'paid' : same(x.landlord, S.d.client) ? 'received' : '' }; put({ l: `Tenancy: ${v.place || 'address not found'}`, v: `RM${T.rm(T.num(v.rent))} a month, ${v.period || 'period not found'}`, now: had ? 'RM' + T.rm(T.num(had.rent)) : '', d: !!had, s: src(x), n: str(x.note), go: () => { if (had) for (const k of Object.keys(v)) { if (v[k]) had[k] = v[k]; } else S.d.rents.push({ ...v, list: [] }); } }); }
+    } else if (kind === 'loan') {
+      for (const x of arr(r.loans)) { const had = S.d.loans.find((t) => same(t.lender, x.lender) && same(t.borrower, x.borrower)), v = { lender: str(x.lender), borrower: str(x.borrower), ccy: str(x.ccy), amount: amt(x.amount), start: day(x.start), end: str(x.end), purpose: str(x.purpose), pay: str(x.pay), changes: str(x.changes), dir: same(x.lender, S.d.client) ? 'received' : same(x.borrower, S.d.client) ? 'paid' : '' }, R = arr(x.rates).map((q) => ({ period: str(q.period), rate: amt(q.rate) })); put({ l: `Loan: ${v.lender || '?'} to ${v.borrower || '?'}`, v: `${v.ccy || ''} ${T.rm(T.num(v.amount))}${R.length ? ', ' + R.map((q) => q.rate + '%').join(', ') : ''}`, now: had ? T.rm(T.num(had.amount)) : '', d: !!had, s: src(x), n: str(x.note), go: () => { if (had) { for (const k of Object.keys(v)) if (v[k]) had[k] = v[k]; (had.rows ||= []).push(...R.filter((q) => !had.rows.some((z) => z.period === q.period))); } else S.d.loans.push({ ...v, rows: R }); } }); }
+    } else if (kind === 'facts' || kind === 'prior') {
+      detail(r.details);
+      if (kind === 'facts') for (const x of arr(r.facts)) { const k = str(x.section), l = name(TEXTS, k), t = str(x.fact).trim(); if (!l || !t || ['industry', 'methods'].includes(k)) continue; put({ l: `Note for ${l}`, v: t, wide: 1, d: (S.d.notes[k] || '').includes(t), s: src(x), go: () => { S.d.notes[k] = [S.d.notes[k], `${t} (${src(x)})`].filter(Boolean).join('\n'); } }); }
+      else for (const [k, l] of TEXTS) { const t = str(r.text?.[k]).trim(); if (t && !['industry', 'methods'].includes(k)) put({ l: `Report text: ${l}`, v: t.length > 260 ? t.slice(0, 260) + '…' : t, wide: 1, now: S.d.text[k] ? 'Text entered' : '', d: !!S.d.text[k], go: () => { S.d.text[k] = t; const w = 'Text was brought forward from the prior-year report. Check every fact in it against this year’s replies.'; if (!S.d.points.some((p) => p.t === w)) S.d.points.push({ t: w, who: 'Preparer', pri: 'High', s: 'Open' }); } }); }
     }
-    const Q = (Array.isArray(r.questions) ? r.questions : []).filter((q) => typeof q === 'string' && q.trim());
-    dlg.innerHTML = `<form method="dialog" id="vf"><h2>Check what was read</h2><p>Compare each line with the document before you tick it. Nothing is used until you press “Use ticked lines”.</p>${P.length ? `<div class="scroll"><table style="min-width:640px"><thead><tr><th></th><th>Item</th><th class="r">Read from file</th>${kind === 'accounts' ? '<th class="r">Entered now</th>' : ''}<th>Where</th></tr></thead><tbody>${P.map((p, i) => `<tr><td><input type="checkbox" data-i="${i}" aria-label="Use ${esc(p.l)}"></td><td>${esc(p.l)}${p.n ? `<div class="muted">${esc(p.n)}</div>` : ''}</td><td class="r">${esc(p.v)}</td>${kind === 'accounts' ? `<td class="r muted">${esc(p.now)}</td>` : ''}<td class="muted">${esc(p.s)}</td></tr>`).join('')}</tbody></table></div>` : '<p>No figures were found. Check that you chose the right pages.</p>'}
+    return { P, Q: (Array.isArray(r.questions) ? r.questions : []).filter((q) => typeof q === 'string' && q.trim()).map((q) => `${q.trim()} (${file})`) };
+  }
+  function review(found, file, done) {
+    const all = found.map((x) => lines(x.k, x.r, file)), P = all.flatMap((x) => x.P), Q = [...new Set(all.flatMap((x) => x.Q))];
+    dlg.innerHTML = `<form method="dialog" id="vf"><h2>Check what was read</h2><p class="muted">${esc(file)}</p><p>Compare each line with the document before you tick it. Nothing is used until you press “Use ticked lines”.</p>${P.length ? `<div class="scroll"><table style="min-width:640px"><thead><tr><th></th><th>Item</th><th>Read from file</th><th class="r">Entered now</th><th>Page</th></tr></thead><tbody>${P.map((p, i) => `<tr><td><input type="checkbox" data-i="${i}"${p.d ? ' data-had' : ''} aria-label="Use ${esc(p.l)}"></td><td>${esc(p.l)}${p.n ? `<div class="muted">${esc(p.n)}</div>` : ''}</td><td${p.wide ? '' : ' class="r"'}>${esc(p.v)}</td><td class="r muted">${esc(p.now)}${p.d ? `<div>${pill('Already entered', 'warn')}</div>` : ''}</td><td class="muted">${esc(p.s === file ? '' : p.s.slice(file.length + 7))}</td></tr>`).join('')}</tbody></table></div>` : '<p>Nothing new was found in this file.</p>'}
       ${Q.length ? `<h3>Points to check</h3>${Q.map((q, i) => `<label class="row" style="flex-wrap:nowrap"><input type="checkbox" data-q="${i}"> <span>${esc(q)}</span></label>`).join('')}<p class="muted">Ticked points are added to Open points.</p>` : ''}
-      <div class="row"><button class="btn primary">Use ticked lines</button>${P.length > 1 ? '<button type="button" class="btn" id="vall">Tick all lines</button>' : ''}<button type="button" class="btn" data-close>Cancel</button></div></form>`;
-    if ($('#vall')) $('#vall').onclick = () => $$('[data-i]', dlg).forEach((x) => { x.checked = true; });
-    $('#vf').onsubmit = () => {
-      const a = $$('[data-i]:checked', dlg), q = $$('[data-q]:checked', dlg); if (!a.length && !q.length) return;
-      a.forEach((x) => P[+x.dataset.i].go()); q.forEach((x) => S.d.points.push({ t: Q[+x.dataset.q], who: 'Preparer', pri: 'Normal', s: 'Open' })); draw(); touch();
+      <div class="row"><button class="btn primary">${P.length || Q.length ? 'Use ticked lines' : 'Finish'}</button>${P.length > 1 ? '<button type="button" class="btn" id="vall">Tick all new lines</button>' : ''}<button type="button" class="btn" data-close>Cancel</button></div><p class="msg" id="vmsg" role="status"></p></form>`;
+    if (!dlg.open) dlg.showModal();
+    dlg.scrollTop = 0;
+    if ($('#vall')) $('#vall').onclick = () => $$('[data-i]:not([data-had])', dlg).forEach((x) => { x.checked = true; });
+    $('#vf').onsubmit = (ev) => {
+      const a = $$('[data-i]:checked', dlg), q = $$('[data-q]:checked', dlg);
+      if (!a.length && !q.length && (P.length || Q.length) && !confirm('Nothing is ticked. Finish with this file without using anything from it?')) { ev.preventDefault(); return; }
+      a.forEach((x) => P[+x.dataset.i].go()); q.forEach((x) => S.d.points.push({ t: Q[+x.dataset.q], who: 'Preparer', pri: 'Normal', s: 'Open' })); if (done) done(a.length); draw(); touch();
     };
+  }
+
+  /* ---------- documents: add, identify, read ---------- */
+  const docSay = (t, c = '') => { const m = $('#docmsg'); if (m) { m.textContent = t; m.className = 'msg ' + c; } };
+  const canRead = (n) => /\.(pdf|docx|xlsx|pptx|csv|txt|eml|jpe?g|png)$/i.test(n);
+  /* Opens zip files, also a zip inside a zip, and leaves out system files. */
+  async function unpack(list, deep = 0) {
+    const out = [], bad = []; let total = 0;
+    for (const { file, path } of list) {
+      if (/(^|\/)(__MACOSX\/|\.|~\$|Thumbs\.db|desktop\.ini)/i.test(path)) continue;
+      if (!/\.zip$/i.test(path)) { out.push({ file, path }); continue; }
+      if (deep > 2) { bad.push(`${path}: too many zip files inside each other`); continue; }
+      try {
+        await script('vendor/fflate.js');
+        if (file.size > 5e8) throw new Error('larger than 500 MB. Split it into smaller zip files');
+        const u = new Uint8Array(await file.arrayBuffer()); if (u[0] === 0x50 && u[6] & 1) throw new Error('has a password. Remove the password and add it again');
+        const z = await new Promise((ok, no) => fflate.unzip(u, { filter: (x) => { if (x.name.endsWith('/')) return false; total += x.originalSize; if (total > 1.5e9) throw new Error('too large once opened. Split it into smaller zip files'); return true; } }, (e, d) => e ? no(e) : ok(d)));
+        const r = await unpack(Object.entries(z).map(([n, d]) => ({ file: new File([d], n.split('/').pop()), path: n })), deep + 1); out.push(...r.out); bad.push(...r.bad);
+      } catch (e) { bad.push(`${path}: ${/password|larger|too large/.test(e.message) ? e.message : 'could not be opened. Check that it is a normal .zip file'}`); }
+    }
+    return { out, bad };
+  }
+  /* First guess from the name, used when Gemini is off or does not answer. */
+  function guess(path) {
+    const t = path.toLowerCase().replace(/[_\-.]+/g, ' '), y = (S.d.fye || '').slice(0, 4), years = t.match(/20\d\d/g) || [];
+    const old = y && years.length && !years.includes(y);
+    return /transfer pricing (rules|guidelines)|mtpg|p ?u ?\(a\)/.test(t) ? 'rules' : /\bc?tpd\b|transfer pricing doc|tp report/.test(t) ? 'prior' : /comparable/.test(t) ? 'comp' : /tenan|rental|lease/.test(t) ? 'tenancy' : /loan|guarantee/.test(t) ? 'loan' : /agreement|licen[cs]e|royalt|contract/.test(t) ? 'agreement'
+      : /quer(y|ies)|repl(y|ies)|information request|questionnaire/.test(t) ? 'replies' : /tax comp|form c\b|borang c/.test(t) ? 'tax' : /related part|\brpt\b|inter ?co/.test(t) ? 'rpt' : /customer|supplier|debtor|creditor|sales list|purchase list/.test(t) ? 'parties' : /management acc|trial balance|\btb\b/.test(t) ? 'mgmt'
+      : /audit|financial statement|\bafs\b|\bfs\b|accounts/.test(t) ? (old ? 'fsold' : 'fs') : /annual return|ssm|company profile|section 14|superform/.test(t) ? 'profile' : /chart|structure/.test(t) ? 'chart' : 'other';
+  }
+  async function sample(file, name) {
+    const ext = name.split('.').pop().toLowerCase();
+    if (ext === 'pdf') {
+      const doc = await openPdf(file); let t = ''; for (let i = 1; i <= Math.min(3, doc.numPages) && t.length < 2400; i++) t += await pageText(doc, i) + '\n';
+      if (t.trim().length > 120) return { text: t.slice(0, 2400) };
+      const p = await doc.getPage(1), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1000 / Math.max(v0.width, v0.height) }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      return { image: c.toDataURL('image/jpeg', 0.7).split(',')[1] };
+    }
+    if (['jpg', 'jpeg', 'png'].includes(ext)) return { image: await picture(file, 1000) };
+    return { text: ((await prepare(file, '', () => {}, '')).text || '').slice(0, 2400) };
+  }
+  async function addFiles(list) {
+    if (S.reading) return docSay('Wait until the current files are finished.', 'warn');
+    if (!list.length) return;
+    const d = S.d, run = S.reading = { stop: false }, live = () => S.d === d && !run.stop, notes = [];
+    try {
+      docSay('Opening the files…'); docList();
+      const { out, bad } = await unpack(list); if (!live()) return; notes.push(...bad);
+      if (out.length > 200) { notes.push(`Only the first 200 of ${out.length} files were added`); out.length = 200; }
+      const fresh = [];
+      for (const { file, path } of out) {
+        const old = d.docs.find((x) => x.path === path && x.size === file.size);
+        if (old) { FILES.set(old.id, file); if (old.st === 'error') { old.st = 'ready'; old.msg = ''; } continue; }
+        const ok = canRead(path), x = { id: crypto.randomUUID(), name: path.split('/').pop(), path, size: file.size, type: guess(path), st: ok ? 'ready' : 'skip', msg: ok ? '' : /\.(doc|xls|ppt)$/i.test(path) ? `Save as .${path.split('.').pop().toLowerCase()}x and add it again` : 'This file type cannot be read', at: today() };
+        d.docs.push(x); if (ok) { FILES.set(x.id, file); fresh.push(x); }
+      }
+      docList(); if (d.docs.length) touch();
+      if (S.ai) for (let i = 0; i < fresh.length && live(); i += 8) {
+        const B = fresh.slice(i, i + 8), F = []; docSay(`Identifying files ${i + 1} to ${i + B.length} of ${fresh.length}…`);
+        for (const [n, x] of B.entries()) { try { F.push({ n: n + 1, name: x.path, ...await sample(FILES.get(x.id), x.name) }); } catch (e) { x.st = 'error'; x.msg = /password/i.test(e.name + e.message) ? 'This file has a password. Remove it and add the file again' : 'This file could not be opened. Check that it opens on your computer'; } }
+        if (!F.length || !live()) continue;
+        try {
+          const { result } = await api('identify', { client: d.client, fye: d.fye, files: F }); if (!live()) return;
+          for (const g of Array.isArray(result.files) ? result.files : []) { const x = B[g?.n - 1]; if (!x || !Object.hasOwn(DOC, g.type)) continue; x.type = g.type; x.co = typeof g.company === 'string' ? g.company : ''; x.ye = /^\d{4}-\d{2}-\d{2}$/.test(g.yearEnd || '') ? g.yearEnd : ''; x.sure = g.sure !== false; }
+          const got = []; if (!d.client && typeof result.client === 'string' && result.client.trim()) { d.client = result.client.trim(); got.push('client name'); } if (!d.fye && /^\d{4}-\d{2}-\d{2}$/.test(result.fye || '')) { d.fye = result.fye; got.push('year end'); }
+          if (got.length) { notes.push(`The ${got.join(' and ')} came from the files. Check ${got.length > 1 ? 'them' : 'it'} above`); for (const k of ['client', 'fye']) { const e = $(`[data-p="${k}"]`); if (e) e.value = d[k] || ''; } title(); }
+        } catch (e) { notes.push(`${e.message} Types were guessed from the file names`); break; }
+        docList();
+      }
+      if (live()) docSay([`${out.length} ${out.length === 1 ? 'file' : 'files'} added. Check the types below${S.ai ? ', then press “Read the files”' : ''}.`, ...notes.map((n) => n.replace(/\.?$/, '.'))].join(' '), notes.length ? 'warn' : 'good');
+    } catch (e) { console.error(e); docSay(e.message, 'bad'); } finally { if (S.reading === run) S.reading = null; if (S.d === d) { docList(); mark(); } }
+  }
+  const todo = (x) => x.st === 'ready' && FILES.has(x.id) && (DOC[x.type]?.[1] || []).length;
+  async function readAll(only) {
+    if (S.reading) return;
+    if (!S.d.client || !S.d.fye) return docSay('Enter the client name and year end above first.', 'bad');
+    /* Files whose type is known count as received on the checklist. */
+    S.d.docs.forEach((x) => { const k = DOC[x.type]?.[2]; if (!k || x.st === 'skip') return; const c = S.d.check[k] ||= {}; if (!c.s || c.s === 'Waiting') { c.s = 'Done'; c.n ||= `Received: ${x.name}`; } });
+    if (!await save()) return docSay('The case could not be saved, so reading did not start. See the message at the top.', 'bad');
+    const d = S.d, id = S.cur.id, run = S.reading = { stop: false }, L = d.docs.filter((x) => (only ? x.id === only : todo(x))); let n = 0, k = 0;
+    const live = () => S.d === d && !run.stop, tell = () => { if (S.d === d) { docSay(`Reading ${Math.min(n + 1, L.length)} of ${L.length}. Each file can take up to two minutes. You can work on other tabs, but keep this page open.`); docList(); } };
+    const one = async () => { while (k < L.length && live()) { const x = L[k++]; x.st = 'reading'; x.msg = ''; tell(); const found = [], err = [];
+      for (const kind of DOC[x.type][1]) { if (!live()) break; try { const { part, ...body } = await prepare(FILES.get(x.id), '', () => {}, kind); const { result } = await api('read', { id, kind, ...body }); found.push({ k: kind, r: result }); if (part) err.push(part); } catch (e) { console.error(e); err.push(/password/i.test(e.name + e.message) ? 'This file has a password. Remove it and add the file again.' : e.message); if (e.reason === 'no_key' || e.reason === 'signin') run.stop = true; } }
+      x.msg = [...new Set(err)].join(' '); if (found.length) { x.found = found; x.st = 'found'; } else x.st = err.length ? 'error' : 'ready'; n++; tell(); } };
+    await Promise.all([one(), one()]);
+    if (S.reading === run) S.reading = null; if (S.d !== d) return;
+    const w = d.docs.filter((x) => x.st === 'found').length; docList(); touch(); await save();
+    docSay(w ? `${w} ${w === 1 ? 'file is' : 'files are'} ready. Press “Check” on each one to choose what to use.` : 'No figures were read. See the notes beside each file.', w ? 'good' : 'bad');
+  }
+  function docList() {
+    const e = $('#docs'); if (!e) return; const L = S.d.docs, busy = !!S.reading, n = L.filter(todo).length, miss = CHECK[0][1].filter(([k]) => !['Done', 'Not applicable'].includes(S.d.check[k]?.s) && !L.some((x) => DOC[x.type]?.[2] === k && x.st !== 'skip')).map((x) => x[1]);
+    const state = (x) => x.st === 'skip' ? pill('Not read', 'warn') : x.st === 'reading' && busy ? pill('Reading…') : x.st === 'found' ? pill('Ready to check', 'warn') : x.st === 'done' ? pill('Checked', 'good') : x.st === 'error' ? pill('Problem', 'bad') : !(DOC[x.type]?.[1] || []).length ? pill('Received') : FILES.has(x.id) ? pill('Not read yet') : pill('Add the file again to read it', 'warn');
+    L.forEach((x) => { if (x.st === 'reading' && !busy) x.st = 'ready'; });
+    e.innerHTML = `<div class="row"><div class="grow"><h2>Documents received</h2><p class="muted">${L.length ? `${L.length} ${L.length === 1 ? 'file' : 'files'}. Change the type if it is wrong before you read it.` : 'None yet.'}</p></div>${busy ? '<button type="button" class="btn" data-act="stop">Stop</button>' : S.ai && n ? `<button type="button" class="btn primary" data-act="readall">Read the files (${n})</button>` : ''}</div>
+      ${L.length ? `<div class="scroll"><table style="min-width:900px"><thead><tr><th>File</th><th>What it is</th><th>Company and year end</th><th>Status</th><th></th></tr></thead><tbody>${L.map((x, i) => `<tr><td style="max-width:300px;overflow-wrap:anywhere"><b>${esc(x.name)}</b>${x.path.includes('/') ? `<div class="muted">${esc(x.path.slice(0, x.path.lastIndexOf('/')))}</div>` : ''}</td><td style="width:250px">${x.st === 'skip' ? '' : inp(`docs.${i}.type`, { opts: Object.entries(DOC).map(([k, v]) => [k, v[0]]), req: 1, label: `Type of ${x.name}` })}${x.sure === false && x.st === 'ready' ? `<div>${pill('Not sure, please check', 'warn')}</div>` : ''}</td><td class="muted">${esc(x.co || '')}${x.ye ? `<div>${dmy(x.ye)}</div>` : ''}</td><td>${state(x)}${x.msg ? `<div class="muted" style="max-width:260px">${esc(x.msg)}</div>` : ''}</td><td class="r">${x.st === 'found' ? `<button type="button" class="btn sm primary" data-check="${x.id}">Check</button>` : S.ai && !busy && FILES.has(x.id) && ['done', 'error'].includes(x.st) && (DOC[x.type]?.[1] || []).length ? `<button type="button" class="btn sm" data-again="${x.id}">Read again</button>` : ''} ${busy ? '' : `<button type="button" class="btn x" data-deldoc="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${L.length && miss.length ? `<p><b>Still to collect:</b> ${esc(miss.join('; '))}.</p>` : ''}`;
   }
   async function draft(k, btn) {
     if (S.d.text[k]?.trim() && !confirm('Replace the text already in this section?')) return;
@@ -289,8 +425,9 @@
   }
   function download(blob, ext) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${(S.d.client || 'Client').replace(/[^\p{L}\d ._-]/gu, '').trim()} ${S.d.fye.slice(0, 4)} ${ext}`.replace(/\.? +/g, ' '); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
   const ACT = {
-    new: () => { S.d = blank(); S.cur = null; S.tab = 'overview'; S.dirty = false; draw(); $('[data-p="client"]').focus(); },
-    back: () => { if (!leave()) return; S.d = S.cur = null; S.dirty = false; draw(); },
+    new: () => { S.d = blank(); S.cur = null; S.tab = 'documents'; S.dirty = false; draw(); },
+    readall: () => readAll(), stop: () => { if (S.reading) { S.reading.stop = true; docSay('Stopping after the current files…'); } },
+    back: () => { if (!leave()) return; if (S.reading) S.reading.stop = true; S.reading = null; FILES.clear(); S.d = S.cur = null; S.dirty = false; draw(); },
     save,
     copyq: async (b) => { const q = S.d.points.filter((p) => p.who === 'Client' && p.s !== 'Closed' && p.t).map((p, i) => `${i + 1}. ${p.t}`); if (!q.length) return say('No open client questions', 'warn'); try { await navigator.clipboard.writeText(q.join('\n')); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy client questions'; }, 2000); } catch { say('The browser did not allow copying', 'bad'); } },
     word: (b) => make(b, 'Transfer Pricing Documentation draft.docx', async () => { await script('vendor/docx.umd.js'); return window.TPD_WORD(S.d); }),
@@ -311,7 +448,15 @@
     if (!t.dataset.p || !S.d) return;
     set(t.dataset.p, t.value); if ('num' in t.dataset) t.classList.toggle('badnum', t.value.trim() !== '' && t.value.trim() !== '-' && T.num(t.value) === null);
     if (['client', 'fye'].includes(t.dataset.p)) title();
+    if (/^docs\.\d+\.type$/.test(t.dataset.p)) { const c = S.d.docs[+t.dataset.p.split('.')[1]]; c.sure = true; if (!S.reading && ['done', 'error'].includes(c.st)) { c.st = 'ready'; c.msg = ''; } docList(); }
     touch(); calc();
+  });
+  document.addEventListener('change', (e) => { const t = e.target; if (t.id !== 'pick' && t.id !== 'pickdir') return; const L = [...t.files].map((file) => ({ file, path: file.webkitRelativePath || file.name })); t.value = ''; addFiles(L); });
+  const walk = async (en) => en.isFile ? [await new Promise((ok, no) => en.file((file) => ok({ file, path: en.fullPath.replace(/^\//, '') }), no))] : (async () => { const rd = en.createReader(), out = []; for (;;) { const B = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!B.length) return out; for (const x of B) out.push(...await walk(x)); } })();
+  for (const ev of ['dragover', 'dragleave', 'drop']) document.addEventListener(ev, async (e) => {
+    const z = $('#drop'); if (!z || !e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); z.classList.toggle('on', ev === 'dragover'); if (ev !== 'drop') return;
+    const E = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean), F = [...e.dataTransfer.files];
+    try { addFiles(E.length ? (await Promise.all(E.map(walk))).flat() : F.map((file) => ({ file, path: file.name }))); } catch { docSay('Those files could not be opened. Use “Choose files” instead.', 'bad'); }
   });
   document.addEventListener('focusout', (e) => { const t = e.target; if (t.dataset && 'num' in t.dataset) { const n = T.num(t.value); if (n !== null) { t.value = n.toLocaleString('en-US', { maximumFractionDigits: 4 }); set(t.dataset.p, t.value); } } });
   document.addEventListener('toggle', (e) => { if (e.target.dataset?.t) { if (e.target.open) S.openText = e.target.dataset.t; else if (S.openText === e.target.dataset.t) S.openText = null; } }, true);
@@ -322,12 +467,15 @@
     if (x.tab) { S.tab = x.tab; const d = S.dirty; draw(); if (d) touch(); scrollTo(0, 0); return; }
     if (x.add) { const L = get(x.add) || []; L.push(x.add === 'rents' ? { list: [] } : x.add === 'loans' ? { rows: [] } : x.add === 'points' ? { s: 'Open', pri: 'Normal' } : {}); set(x.add, L); draw(); touch(); const n = $(`[data-p^="${x.add}.${L.length - 1}."]`); if (n) n.focus(); return; }
     if (x.del) { const k = x.del.split('.'), i = +k.pop(), L = get(k.join('.')); if (Object.values(L[i]).some((v) => Array.isArray(v) ? v.length : v) && !confirm('Remove this entry?')) return; L.splice(i, 1); draw(); touch(); return; }
+    if (x.check) { const c = S.d.docs.find((y) => y.id === x.check); return review(c.found, c.name, () => { c.st = 'done'; delete c.found; }); }
+    if (x.again) { const c = S.d.docs.find((y) => y.id === x.again); c.st = 'ready'; return readAll(c.id); }
+    if (x.deldoc) { const i = S.d.docs.findIndex((y) => y.id === x.deldoc), c = S.d.docs[i]; if (c.found && !confirm('What was read from this file has not been checked yet. Remove it?')) return; FILES.delete(c.id); S.d.docs.splice(i, 1); docList(); touch(); return; }
     if (x.read) return reader(x.read);
     if (x.draft) return draft(x.draft, b);
     if (x.roll) { say('Opening…'); try { const { case: c } = await api('get', { id: x.roll }); S.d = nextYear(shape(c.data)); S.cur = null; S.tab = 'overview'; draw(); touch(); } catch (err) { say(err.message, 'bad'); } return; }
     if (x.arch) { const c = S.cases.find((y) => y.id === x.arch); try { const r = await api('archive', { id: c.id, archived: !c.archived }); Object.assign(c, r.case); draw(); } catch (err) { say(err.message, 'bad'); } return; }
     const tr = e.target.closest('tr[data-open]'); if (tr) open(tr.dataset.open);
   });
-  addEventListener('beforeunload', (e) => { if (S.dirty) e.preventDefault(); });
+  addEventListener('beforeunload', (e) => { if (S.dirty || S.reading) e.preventDefault(); });
   start();
 })();
