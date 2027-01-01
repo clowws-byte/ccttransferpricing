@@ -87,6 +87,8 @@ td.calc{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .al li{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:8px;background:var(--warn-bg)}
 .al li.high{background:var(--bad-bg)} .al li span{flex:1}
 .msg{min-height:1.4em;font-size:13px;font-weight:600} .msg.bad{color:var(--bad)} .msg.good{color:var(--good)} .msg.warn{color:var(--warn)}
+#drop{border:2px dashed var(--line);border-radius:12px;background:var(--surface-2);padding:26px 16px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+#drop.on{border-color:var(--gold)}
 details>summary{cursor:pointer;font-weight:700}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:22px;max-width:min(920px,94vw);width:100%;max-height:88vh;overflow:auto}
 dialog::backdrop{background:rgba(10,15,30,.55)}
@@ -104,10 +106,10 @@ dialog form{display:flex;flex-direction:column;gap:14px}
 <div id="auth"><p class="muted" style="margin:60px auto;text-align:center">Loading…</p></div>
 <main class="wrap" id="app" hidden></main>
 <dialog id="dlg"></dialog>
-<script src="calc.js"></script>
-<script src="report-index.js"></script>
-<script src="docgen.js"></script>
-<script src="workpapers.js"></script>
-<script src="app.js"></script>
+<script src="calc.js?v=2"></script>
+<script src="report-index.js?v=2"></script>
+<script src="docgen.js?v=2"></script>
+<script src="workpapers.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
