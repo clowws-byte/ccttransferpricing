@@ -73,7 +73,7 @@
       + sec('Results', '', '<div data-c="results"></div>')
       + sec('Issues found in the figures', 'For the firm only. These go into the workpapers, not into the report.', '<div data-c="alerts"></div>'),
     documents: () => sec('Add what the client sent', 'Drop a zip file, a folder or several files. The app works out what each one is.', `<div class="grid">${f('client', 'Client name, or leave empty to take it from the files')}${f('fye', 'Financial year end, or leave empty', { type: 'date' })}</div>
-      <div id="drop"><b>Drop files here</b><div class="row" style="justify-content:center"><label class="btn primary">Choose files or a zip<input type="file" id="pick" multiple accept=".zip,.pdf,.docx,.xlsx,.pptx,.csv,.txt,.eml,.jpg,.jpeg,.png" hidden></label><label class="btn">Choose a folder<input type="file" id="pickdir" webkitdirectory hidden></label></div><span class="muted">PDF, Word, Excel, PowerPoint, CSV, email (.eml) and pictures. Save old .doc and .xls files as .docx and .xlsx first.</span></div>
+      <div id="drop"><b>Drop files here</b><div class="row" style="justify-content:center"><label class="btn primary">Choose files or a zip<input type="file" id="pick" multiple accept=".zip,.pdf,.docx,.xlsx,.pptx,.csv,.txt,.eml,.jpg,.jpeg,.png" hidden></label><label class="btn">Choose a folder<input type="file" id="pickdir" webkitdirectory hidden></label></div><span class="muted">PDF, Word, Excel, PowerPoint, CSV, email (.eml) and pictures, of any length. Save old .doc and .xls files as .docx and .xlsx first.</span></div>
       <p class="muted">${S.ai ? 'The files are sent to Google Gemini to be identified and read. They are not stored in this app, so keep your own copies.' : 'Google Gemini is not switched on yet, so files are identified by their names only and no figures can be read. An admin needs to add TPD_GEMINI_API_KEY in Supabase.'}</p><p class="msg" id="docmsg" role="status"></p>`) + '<section class="sec" id="docs"></section>',
     checklist: () => CHECK.map(([h, items], i) => sec(h, '', `<div class="scroll"><table style="min-width:640px"><tbody>${items.map(([k, l]) => `<tr><td>${esc(l)}</td><td style="width:150px">${inp(`check.${k}.s`, { opts: ['Done', 'Waiting', 'Not applicable'], label: l })}</td><td style="width:34%">${inp(`check.${k}.n`, { ph: 'Note', label: 'Note: ' + l })}</td></tr>`).join('')}</tbody></table></div>`, i ? '' : '<span class="pill" data-c="done"></span>')).join('')
       + sec('Open points', 'Questions for the client and matters for the partner. Internal points stay out of the report.', rows('points', [['t', 'Point', {}, 360], ['who', 'For', { opts: ['Client', 'Partner', 'Preparer'] }, 120], ['pri', 'Priority', { opts: ['High', 'Normal'] }, 110], ['s', 'Status', { opts: ['Open', 'Closed'] }, 110], ['ans', 'Answer', {}, 260]], { add: 'Add a point', empty: 'No open points.' }) , '<button type="button" class="btn" data-act="copyq">Copy client questions</button>'),
@@ -214,55 +214,110 @@
   async function openPdf(file) { await script('vendor/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; return pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise; }
   const pageText = async (doc, n) => (await (await doc.getPage(n)).getTextContent()).items.map((x) => x.str + (x.hasEOL ? '\n' : ' ')).join('').trim();
   async function picture(file, max) { const b = await createImageBitmap(file), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.8).split(',')[1]; }
-  async function prepare(file, pages, tell, kind) {
+  /* Gives a file as one or more parts, so that a file of any length is read in full. Each part: { body, pages: [..] }. */
+  const PART = 20, CHARS = 250000;
+  function* textParts(L) { // L: [page or 0, text]
+    let t = '', pg = [];
+    for (const [n, x] of L) for (let i = 0; i === 0 || i < x.length; i += CHARS) { const y = (n ? `=== PAGE ${n} ===\n` : '') + x.slice(i, i + CHARS) + '\n'; if (t && t.length + y.length > CHARS) { yield { body: { text: t }, pages: pg }; t = ''; pg = []; } t += y; if (n && pg.at(-1) !== n) pg.push(n); }
+    yield { body: { text: t }, pages: pg };
+  }
+  async function* prepare(file, pages, only) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (ext === 'pdf') {
-      if (!pages.trim() && file.size < 11e6) return { pdf: await b64(file) };
       const doc = await openPdf(file);
-      let L = pages.trim() ? pageList(pages, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1), part = '';
-      if (!L.length) throw new Error(`This file has ${doc.numPages} pages. Choose pages inside that range.`);
-      const T0 = []; for (const n of L) { tell(`Opening page ${n}…`); T0.push(await pageText(doc, n)); }
-      if (T0.filter((t) => t.length > 80).length > L.length * 0.8) return { text: L.map((n, i) => `=== PAGE ${n} ===\n${T0[i]}`).join('\n') };
-      if (L.length > 40) { if (pages.trim()) throw new Error('Choose up to 40 pages at a time.'); L = kind === 'transactions' ? L.slice(-40) : L.slice(0, 40); part = `Only pages ${L[0]} to ${L[39]} of ${doc.numPages} were read, because this is a long scan. Use the “Read from” button on the other tabs to choose the rest.`; }
-      const out = []; let size = 0;
-      for (const n of L) {
-        tell(`Preparing page ${n}…`);
-        const p = await doc.getPage(n), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (L.length > 20 ? 1350 : 1500) / Math.max(v0.width, v0.height) });
-        const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
-        await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-        const data = c.toDataURL('image/jpeg', L.length > 20 ? 0.65 : 0.75).split(',')[1]; size += data.length;
-        if (size > 17e6) { part = `Only pages ${L[0]} to ${out.at(-1)?.page ?? L[0]} of ${doc.numPages} were read, because the scan is very large. Use the “Read from” button on the other tabs to choose the rest.`; break; }
-        out.push({ page: n, data });
-      }
-      return { pages: out, part };
+      try {
+        const L = only || (pages.trim() ? pageList(pages, doc.numPages) : Array.from({ length: doc.numPages }, (_, i) => i + 1));
+        if (!L.length) throw new Error(`This file has ${doc.numPages} pages. Choose pages inside that range.`);
+        if (L.length === doc.numPages && L.length <= PART && file.size < 11e6) { yield { body: { pdf: await b64(file) }, pages: L }; return; }
+        const T0 = []; for (const n of L) T0.push([n, await pageText(doc, n)]);
+        if (T0.filter((t) => t[1].length > 80).length > L.length * 0.8) { yield* textParts(T0); return; }
+        let out = [], size = 0;
+        for (const n of L) {
+          const p = await doc.getPage(n), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 1500 / Math.max(v0.width, v0.height) });
+          const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
+          await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+          const data = c.toDataURL('image/jpeg', 0.75).split(',')[1]; c.width = c.height = 0; p.cleanup();
+          if (out.length && (out.length >= PART || size + data.length > 12e6)) { yield { body: { pages: out }, pages: out.map((x) => x.page) }; out = []; size = 0; }
+          out.push({ page: n, data }); size += data.length;
+        }
+        yield { body: { pages: out }, pages: out.map((x) => x.page) };
+      } finally { doc.destroy(); }
+      return;
     }
-    if (ext === 'docx') { await script('vendor/mammoth.browser.min.js'); return { text: (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value }; }
+    if (['jpg', 'jpeg', 'png'].includes(ext)) { yield { body: { pages: [{ page: 1, data: await picture(file, 2000) }] }, pages: [1] }; return; }
+    yield* textParts([[0, await plainText(file, ext)]]);
+  }
+  async function plainText(file, ext) {
+    if (ext === 'docx') { await script('vendor/mammoth.browser.min.js'); return (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value; }
     if (ext === 'xlsx') {
       await script('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
-      return { text: wb.worksheets.map((w) => { const L = [`Sheet: ${w.name}`]; w.eachRow((r) => { const c = []; r.eachCell({ includeEmpty: true }, (x) => c.push(x.text)); L.push(c.join('\t')); }); return L.join('\n'); }).join('\n\n') };
+      return wb.worksheets.map((w) => { const L = [`Sheet: ${w.name}`]; w.eachRow((r) => { const c = []; r.eachCell({ includeEmpty: true }, (x) => c.push(x.text)); L.push(c.join('\t')); }); return L.join('\n'); }).join('\n\n');
     }
     if (ext === 'pptx') {
       await script('vendor/fflate.js'); const z = fflate.unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (x) => /^ppt\/slides\/slide\d+\.xml$/.test(x.name) && x.originalSize < 2e7 }), no = (x) => +/(\d+)\.xml$/.exec(x)[1];
-      return { text: Object.keys(z).sort((a, b) => no(a) - no(b)).map((k) => `=== PAGE ${no(k)} ===\n` + [...new DOMParser().parseFromString(fflate.strFromU8(z[k]), 'text/xml').getElementsByTagName('a:t')].map((x) => x.textContent).join('\n')).join('\n') };
+      return Object.keys(z).sort((a, b) => no(a) - no(b)).map((k) => `=== PAGE ${no(k)} ===\n` + [...new DOMParser().parseFromString(fflate.strFromU8(z[k]), 'text/xml').getElementsByTagName('a:t')].map((x) => x.textContent).join('\n')).join('\n');
     }
-    if (['jpg', 'jpeg', 'png'].includes(ext)) return { pages: [{ page: 1, data: await picture(file, 2000) }] };
-    if (['csv', 'txt', 'eml'].includes(ext)) return { text: await file.text() };
+    if (['csv', 'txt', 'eml'].includes(ext)) return file.text();
     throw new Error('This file type cannot be read. Save it as PDF, .docx or .xlsx and add it again.');
+  }
+  /* Joins what was read from each part. The first figure found is kept; a different one later becomes a point to check. */
+  function join(kind, R) {
+    if (R.length < 2) return R[0] || {};
+    const ask = [], arr = (x) => Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') : [], nil = (v) => v === null || v === undefined || v === '', show = (v) => typeof v === 'number' ? T.rm(v) : String(v), at = (x) => x?.page ? ` (page ${x.page})` : '';
+    const fill = (a, b, keys, label) => { for (const k of keys) { if (nil(b[k])) continue; if (nil(a[k])) a[k] = b[k]; else if (typeof a[k] === 'number' && a[k] !== b[k]) ask.push(`${label}${at(a)} shows ${show(a[k])}, but another part${at(b)} shows ${show(b[k])}.`); } return a; };
+    /* Same line in two parts: merged. Two lines within one part are left as two. */
+    const list = (key, match, keys, label) => { const out = []; for (const r of R) { const before = out.length; for (const x of arr(r[key])) { const had = out.slice(0, before).find((y) => match(y, x)); if (had) fill(had, x, keys, label(x)); else out.push({ ...x }); } } return out; };
+    const first = (key) => { const o = {}; for (const r of R) for (const [k, v] of Object.entries(r[key] || {})) if (nil(o[k]) && !nil(v)) o[k] = v; return o; }, loose = (a, b) => !a || !b || same(a, b);
+    const o = {};
+    if (kind === 'accounts') { for (const k of ['client', 'regNo', 'fye']) o[k] = R.map((r) => r[k]).find((v) => !nil(v)) ?? null; for (const [g, N] of [['fs', FS], ['sof', SOF]]) o[g] = list(g, (a, b) => a.key === b.key, ['cur', 'prev'], (x) => (N.find((n) => n[0] === x.key) || ['', x.key])[1]); }
+    else if (kind === 'transactions') { o.tx = list('tx', (a, b) => a.type === b.type && same(a.party, b.party), ['dir', 'country', 'cb', 'amt'], (x) => `${x.type}, ${x.party}`); o.fa = list('fa', (a, b) => a.nature === b.nature && same(a.party, b.party), ['dir', 'bf', 'add', 'rep', 'wo', 'cf'], (x) => `${x.nature}, ${x.party}`); }
+    else if (kind === 'parties') for (const k of ['customers', 'suppliers']) o[k] = list(k, (a, b) => same(a.name, b.name), ['country', 'rel', 'amt'], (x) => x.name).sort((a, b) => T.n0(b.amt) - T.n0(a.amt));
+    else if (kind === 'rent') o.rents = list('rents', (a, b) => loose(a.place, b.place) && loose(a.tenant, b.tenant), ['place', 'landlord', 'tenant', 'date', 'period', 'purpose', 'area', 'rent'], (x) => `Tenancy ${x.place || ''}`);
+    else if (kind === 'loan') { o.loans = list('loans', (a, b) => loose(a.lender, b.lender) && loose(a.borrower, b.borrower), ['lender', 'borrower', 'ccy', 'amount', 'start', 'end', 'purpose', 'pay', 'changes'], (x) => `Loan ${x.lender || ''}`); const rates = R.flatMap((r) => arr(r.loans).flatMap((l) => arr(l.rates))); if (o.loans.length === 1) o.loans[0].rates = rates.filter((x, i) => rates.findIndex((y) => y.period === x.period && y.rate === x.rate) === i); }
+    else if (kind === 'comparable') { const { questions, ...x } = R[0]; Object.assign(o, x); for (const r of R.slice(1)) fill(o, r, ['name', 'activity', 'fye', 'rev', 'ooi', 'cost', 'excl', 'rpSales', 'rpPurchases', 'cos', 'note', 'page'].filter((k) => k !== 'page' || nil(o.page)), 'The accounts'); }
+    else { o.details = first('details'); if (kind === 'facts') o.facts = R.flatMap((r) => arr(r.facts)); else { o.text = {}; for (const r of R) for (const [k, v] of Object.entries(r.text || {})) if (typeof v === 'string' && v.trim()) o.text[k] = o.text[k] ? `${o.text[k]}\n\n${v.trim()}` : v.trim(); } }
+    o.questions = [...ask, ...R.flatMap((r) => Array.isArray(r.questions) ? r.questions : [])];
+    return o;
+  }
+  const span = (p) => !p.length ? 'Part of the file' : p.length === 1 ? `Page ${p[0]}` : `Pages ${p[0]} to ${p.at(-1)}`;
+  /* Reads a whole file, however long. A part that takes too long is halved; a busy Gemini is tried again after a wait. */
+  async function readFile(file, pages, kind, id, tell, live) {
+    const got = [], missed = []; let n = 0;
+    const send = async (part) => {
+      for (let tries = 0; live(); tries++) {
+        try { tell(part.pages.length ? `${span(part.pages)}${tries ? ', trying again' : ''}` : `Part ${n}`); const body = { ...part.body }; if (part.many) { const t = `This is ${part.pages.length ? span(part.pages).toLowerCase() : 'one part'} of a longer file. The rest is read separately, so do not list information as missing.\n`; body.text = t + (body.text || ''); } got.push((await api('read', { id, kind, ...body })).result); return; }
+        catch (e) {
+          if (['no_key', 'signin', 'no_access', 'not_approved'].includes(e.reason)) throw e;
+          const P = part.body.pages;
+          if (/too long|cut short/.test(e.message) && P?.length > 1) { const h = Math.ceil(P.length / 2); for (const Q of [P.slice(0, h), P.slice(h)]) await send({ body: { pages: Q }, pages: Q.map((x) => x.page), many: true }); return; }
+          if (/too long|cut short/.test(e.message) && part.body.pdf && part.pages.length > 1) { const h = Math.ceil(part.pages.length / 2); for (const Q of [part.pages.slice(0, h), part.pages.slice(h)]) for await (const x of prepare(file, '', Q)) await send({ ...x, many: true }); return; }
+          if (/too long|cut short/.test(e.message) && part.body.text?.length > 4000) { const t = part.body.text, i = t.lastIndexOf('\n', t.length / 2), h = i > 1000 ? i : Math.floor(t.length / 2); for (const x of [t.slice(0, h), t.slice(h)]) await send({ body: { text: x }, pages: part.pages, many: true }); return; }
+          if (tries < 4 && !/did not accept|not allowed|could not read/.test(e.message)) { const s = [15, 30, 60, 60][tries]; tell(`Gemini is busy. Trying again in ${s} seconds`); for (let i = 0; i < s && live(); i++) await new Promise((ok) => setTimeout(ok, 1000)); continue; }
+          if (/usage limit/.test(e.message)) throw Object.assign(new Error('Google Gemini’s usage limit for this key is used up, so reading stopped. Read the remaining files later, or raise the limit in Google AI Studio.'), { reason: 'limit' });
+          missed.push(`${span(part.pages)} could not be read: ${e.message}`); return;
+        }
+      }
+    };
+    let hold = null; // one part is held back, so that it is known whether there are more
+    for await (const part of prepare(file, pages)) { if (!live()) break; if (hold) { n++; await send({ ...hold, many: true }); } hold = part; }
+    if (hold && live()) { n++; await send({ ...hold, many: n > 1 }); }
+    return { result: got.length ? join(kind, got) : null, missed };
   }
   const dlg = $('#dlg');
   const KIND = { accounts: 'Read the audited accounts', transactions: 'Read related party transactions', comparable: 'Read a comparable company’s accounts' };
   async function reader(kind) {
     if (!S.cur || S.dirty) { if (!await save()) return; }
     dlg.innerHTML = `<form method="dialog" id="rf"><h2>${KIND[kind]}</h2><p>The file is sent to Google Gemini to be read. It is not stored in this app. You check every figure before it is used.</p>${S.ai ? '' : '<p class="msg warn">AI reading is not switched on yet. An admin needs to add the Gemini key in Supabase.</p>'}
-      <label class="f">File: PDF, Word, Excel or CSV<input type="file" id="rfile" accept=".pdf,.docx,.xlsx,.csv,.txt" required></label><label class="f">Pages, for a long PDF<input id="rpages" placeholder="For example 8-14, 32-35"></label>
+      <label class="f">File: PDF, Word, Excel or CSV<input type="file" id="rfile" accept=".pdf,.docx,.xlsx,.csv,.txt" required></label><label class="f">Only some pages, if you prefer<input id="rpages" placeholder="For example 8-14, 32-35"></label>
       <p class="msg" id="rmsg" role="status"></p><div class="row"><button class="btn primary" id="rgo">Read file</button><button type="button" class="btn" data-close>Cancel</button></div></form>`;
     dlg.showModal();
     $('#rf').onsubmit = async (ev) => {
       ev.preventDefault();
       const m = $('#rmsg'), tell = (t, c = '') => { m.textContent = t; m.className = 'msg ' + c; }, go = $('#rgo'), file = $('#rfile').files[0], id = S.cur.id;
       go.disabled = true;
-      try { tell('Opening the file…'); const body = await prepare(file, $('#rpages').value, tell, kind); tell('Reading. This can take up to two minutes.'); const { part, ...sent } = body, { result } = await api('read', { id, kind, ...sent }); if (part) result.questions = [part, ...(Array.isArray(result.questions) ? result.questions : [])]; if (dlg.open && m.isConnected && S.cur?.id === id) review([{ k: kind, r: result }], file.name); }
+      const live = () => dlg.open && m.isConnected && S.cur?.id === id;
+      try { tell('Opening the file…'); const { result, missed } = await readFile(file, $('#rpages').value, kind, id, (t) => tell(`Reading. ${t}…`), live); if (!live()) return; if (!result) throw new Error(missed[0] || 'Nothing could be read.'); if (missed.length) result.questions = [...missed, ...(Array.isArray(result.questions) ? result.questions : [])]; review([{ k: kind, r: result }], file.name); }
       catch (e) { tell(/password/i.test(e.name + e.message) ? 'This PDF has a password. Remove it and try again.' : e.message, 'bad'); go.disabled = false; }
     };
   }
@@ -349,7 +404,7 @@
       return { image: c.toDataURL('image/jpeg', 0.7).split(',')[1] };
     }
     if (['jpg', 'jpeg', 'png'].includes(ext)) return { image: await picture(file, 1000) };
-    return { text: ((await prepare(file, '', () => {}, '')).text || '').slice(0, 2400) };
+    return { text: (await plainText(file, ext)).slice(0, 2400) };
   }
   async function addFiles(list) {
     if (S.reading) return docSay('Wait until the current files are finished.', 'warn');
@@ -390,10 +445,10 @@
     S.d.docs.forEach((x) => { const k = DOC[x.type]?.[2]; if (!k || x.st === 'skip') return; const c = S.d.check[k] ||= {}; if (!c.s || c.s === 'Waiting') { c.s = 'Done'; c.n ||= `Received: ${x.name}`; } });
     if (!await save()) return docSay('The case could not be saved, so reading did not start. See the message at the top.', 'bad');
     const d = S.d, id = S.cur.id, run = S.reading = { stop: false }, L = d.docs.filter((x) => (only ? x.id === only : todo(x))); let n = 0, k = 0;
-    const live = () => S.d === d && !run.stop, tell = () => { if (S.d === d) { docSay(`Reading ${Math.min(n + 1, L.length)} of ${L.length}. Each file can take up to two minutes. You can work on other tabs, but keep this page open.`); docList(); } };
+    const live = () => S.d === d && !run.stop, tell = () => { if (S.d === d) { docSay(`Reading ${Math.min(n + 1, L.length)} of ${L.length}. Long files are read in parts and take longer. You can work on other tabs, but keep this page open.`); docList(); } };
     const one = async () => { while (k < L.length && live()) { const x = L[k++]; x.st = 'reading'; x.msg = ''; tell(); const found = [], err = [];
-      for (const kind of DOC[x.type][1]) { if (!live()) break; try { const { part, ...body } = await prepare(FILES.get(x.id), '', () => {}, kind); const { result } = await api('read', { id, kind, ...body }); found.push({ k: kind, r: result }); if (part) err.push(part); } catch (e) { console.error(e); err.push(/password/i.test(e.name + e.message) ? 'This file has a password. Remove it and add the file again.' : e.message); if (e.reason === 'no_key' || e.reason === 'signin') run.stop = true; } }
-      x.msg = [...new Set(err)].join(' '); if (found.length) { x.found = found; x.st = 'found'; } else x.st = err.length ? 'error' : 'ready'; n++; tell(); } };
+      for (const kind of DOC[x.type][1]) { if (!live()) break; try { const { result, missed } = await readFile(FILES.get(x.id), '', kind, id, (t) => { x.msg = t; if (S.d === d) docList(); }, live); if (result) found.push({ k: kind, r: result }); err.push(...missed); } catch (e) { console.error(e); err.push(/password/i.test(e.name + e.message) ? 'This file has a password. Remove it and add the file again.' : e.message); if (['no_key', 'signin', 'limit'].includes(e.reason)) run.stop = true; } }
+      x.msg = [...new Set(err)].join(' '); if (run.stop && !err.length) x.st = 'ready'; /* stopped half way: read it again in full later */ else if (found.length) { x.found = found; x.st = 'found'; } else x.st = err.length ? 'error' : 'ready'; n++; tell(); } };
     await Promise.all([one(), one()]);
     if (S.reading === run) S.reading = null; if (S.d !== d) return;
     const w = d.docs.filter((x) => x.st === 'found').length; docList(); touch(); await save();
